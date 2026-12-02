@@ -5,6 +5,7 @@ import {
   useState,
   type JSX,
   type KeyboardEvent,
+  type ReactNode,
 } from "react";
 import StatistikyPlocha from "../components/statistiky/StatistikyPlocha";
 import PridatNaPlochuSheet from "../components/shell/PridatNaPlochuSheet";
@@ -233,9 +234,12 @@ function OsobniPanel({
   upravuje,
   onUpravuje,
   sHeslem = false,
+  strava,
 }: VlastnostiAvataru & {
   /** Změna hesla patří do záložky Účet. */
   sHeslem?: boolean;
+  /** Karta propojení Stravy v telefonním sloupci (na počítači je vedle oznámení). */
+  strava: ReactNode;
   /** Telefon: údaje jsou jen ke čtení, úpravy otevře „Upravit“ v hlavičce. */
   upravuje: boolean;
   onUpravuje: (upravuje: boolean) => void;
@@ -335,6 +339,7 @@ function OsobniPanel({
         </section>
 
         <OznameniKarta />
+        {strava}
       </div>
 
       <section
@@ -432,31 +437,27 @@ async function ctiFaziPropojeni(obnovit = false): Promise<StravaFaze> {
   return { stav: "nepropojeno" };
 }
 
-function StravaKarta(): JSX.Element {
+/**
+ * Banner po návratu ze Stravy (`?strava=propojeno` nebo `?strava=chyba&duvod=`).
+ * Čte se jednou na stránce: karta je v DOM dvakrát (telefon a počítač).
+ */
+function upozorneniZNavratu(): StravaUpozorneni | null {
+  const priznak = ctiStravaPriznakZUrl();
+  if (priznak === "propojeno") {
+    return { text: "Strava je propojená. Kilometry se začnou párovat k výpravám.", typ: "uspech" };
+  }
+  if (priznak === "chyba") return { text: prelozStravaDuvod(ctiStravaDuvodZUrl()), typ: "chyba" };
+  return null;
+}
+
+function StravaKarta({ navrat }: { navrat: StravaUpozorneni | null }): JSX.Element {
   const [faze, setFaze] = useState<StravaFaze>({ stav: "nacitani" });
   const [pracuje, setPracuje] = useState<boolean>(false);
-  const [upozorneni, setUpozorneni] = useState<StravaUpozorneni | null>(null);
+  const [upozorneni, setUpozorneni] = useState<StravaUpozorneni | null>(navrat);
   // Pozdě dorazivší odpověď z mountu nesmí přepsat novější stav.
   const pozadavekRef = useRef<number>(0);
 
   useEffect(() => {
-    // Krok 9: po návratu ze Stravy ukaž zelený banner (propojeno) nebo
-    // český důvod (chyba + ?duvod=). Query se pak z URL uklidí.
-    const priznak = ctiStravaPriznakZUrl();
-    if (priznak === "propojeno") {
-      setUpozorneni({
-        text: "Strava je propojená. Kilometry se začnou párovat k výpravám.",
-        typ: "uspech",
-      });
-    } else if (priznak === "chyba") {
-      setUpozorneni({ text: prelozStravaDuvod(ctiStravaDuvodZUrl()), typ: "chyba" });
-    }
-    if (priznak !== null && typeof window !== "undefined") {
-      const url = new URL(window.location.href);
-      url.searchParams.delete("strava");
-      url.searchParams.delete("duvod");
-      window.history.replaceState(null, "", url.toString());
-    }
     let zije = true;
     const moje = (pozadavekRef.current += 1);
     void (async (): Promise<void> => {
@@ -517,9 +518,7 @@ function StravaKarta(): JSX.Element {
   return (
     <section
       aria-label="Propojení se Stravou"
-      className={`flex flex-col gap-3 rounded-2xl border border-linka bg-povrch p-4 text-left shadow-karta min-[90rem]:p-5 ${
-        faze.stav === "nepropojeno" && upozorneni === null ? "max-[90rem]:hidden" : ""
-      }`}
+      className="flex flex-col gap-3 rounded-2xl border border-linka bg-povrch p-4 text-left shadow-karta min-[90rem]:p-5"
     >
       <div className="flex items-center justify-between">
         <h2 className="font-display text-base font-bold text-inkoust min-[90rem]:text-[17px] min-[90rem]:tracking-[-0.3px]">Strava</h2>
@@ -585,8 +584,16 @@ function tabZUrl(hodnota: string | null): ProfilTab | null {
 /** Profil podle ExApp.pen. Statistiky jsou samostatná stránka se stejnou adresou (?tab=statistiky). */
 export default function ProfilPage(): JSX.Element {
   const [params, setParams] = useSearchParams();
-  const [poNavratuZeStravy] = useState<boolean>(() => ctiStravaPriznakZUrl() !== null);
-  const aktivniTab: ProfilTab = tabZUrl(params.get("tab")) ?? (poNavratuZeStravy ? "statistiky" : "oznameni");
+  const [navratZeStravy] = useState<StravaUpozorneni | null>(upozorneniZNavratu);
+  useEffect(() => {
+    // Query z návratu ze Stravy se po přečtení uklidí, banner drží state.
+    if (ctiStravaPriznakZUrl() === null) return;
+    const url = new URL(window.location.href);
+    url.searchParams.delete("strava");
+    url.searchParams.delete("duvod");
+    window.history.replaceState(null, "", url.toString());
+  }, []);
+  const aktivniTab: ProfilTab = tabZUrl(params.get("tab")) ?? "oznameni";
   const panelRef = useNabeh<HTMLDivElement>(aktivniTab);
   // Nová fotka se ukáže hned na obou místech, bez nového načtení profilu.
   const [avatar, setAvatar] = useState<string | null>(null);
@@ -624,7 +631,7 @@ export default function ProfilPage(): JSX.Element {
   if (aktivniTab === "statistiky") {
     return (
       <main className={`${obal} lg:max-w-[70rem]`}>
-        <StatistikyPlocha strava={<StravaKarta />} />
+        <StatistikyPlocha />
       </main>
     );
   }
@@ -678,11 +685,19 @@ export default function ProfilPage(): JSX.Element {
           </div>
           <div ref={panelRef} role="tabpanel" id={`panel-${aktivniTab}`} aria-labelledby={`tab-${aktivniTab}`} className="flex flex-col gap-5 text-left">
             {aktivniTab === "oznameni" ? (
-              <div className="hidden min-[90rem]:block">
+              <div className="hidden flex-col gap-5 min-[90rem]:flex">
                 <OznameniKarta />
+                <StravaKarta navrat={navratZeStravy} />
               </div>
             ) : null}
-            <OsobniPanel avatar={avatar} onZmenitAvatar={zmenAvatar} upravuje={upravuje} onUpravuje={setUpravuje} sHeslem={aktivniTab === "osobni"} />
+            <OsobniPanel
+              avatar={avatar}
+              onZmenitAvatar={zmenAvatar}
+              upravuje={upravuje}
+              onUpravuje={setUpravuje}
+              sHeslem={aktivniTab === "osobni"}
+              strava={<StravaKarta navrat={navratZeStravy} />}
+            />
           </div>
         </div>
       </div>

@@ -1,14 +1,11 @@
-import { useEffect, useMemo, useState, type JSX, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type JSX } from "react";
 import { useSearchParams } from "react-router-dom";
 import { formatKmZaokrouhlene } from "../../lib/format-cisla";
 import {
   getMojeStatistiky,
   type StatistikyResponse,
 } from "../../lib/statistiky-api";
-import {
-  nactiStravaStav,
-  presmerujNaStravuAutorizaci,
-} from "../../lib/strava-api";
+import { nactiStravaStav } from "../../lib/strava-api";
 import type { ApiAktivita } from "../../shared/api-types";
 import PrazdnyStav from "../PrazdnyStav";
 import Ikona from "../Ikona";
@@ -64,19 +61,16 @@ const POHLEDY: readonly { id: Pohled; popisek: string }[] = [
   { id: "klub", popisek: "Klubové" },
 ];
 
-/** Statistiky: osobní (moje výpravy, Strava) a klubové (heatmapa a součty za celý klub). */
-export default function StatistikyPlocha({
-  strava,
-}: {
-  /** Karta propojení Stravy (drží ji ProfilPage kvůli návratu z autorizace). */
-  strava?: ReactNode;
-} = {}): JSX.Element {
+/**
+ * Statistiky: osobní (moje výpravy, Strava) a klubové (heatmapa a součty za celý klub).
+ * Propojení se Stravou je v Profilu (`StravaKarta`), tady jen info o propojení.
+ */
+export default function StatistikyPlocha(): JSX.Element {
   const { user } = useAuth();
   const [poradi, setPoradi] = useState<{ misto: number; z: number } | null>(null);
   const [faze, setFaze] = useState<"nacitani" | "hotovo">("nacitani");
   const [data, setData] = useState<StatistikyResponse | null>(null);
   const [stravaPropojena, setStravaPropojena] = useState<boolean | null>(null);
-  const [pripojujeSe, setPripojujeSe] = useState<boolean>(false);
   const [rucniOtevren, setRucniOtevren] = useState<boolean>(false);
   const [sparovat, setSparovat] = useState<ApiAktivita | null>(null);
 
@@ -102,13 +96,6 @@ export default function StatistikyPlocha({
       zije = false;
     };
   }, []);
-
-  async function pripojitStravu(): Promise<void> {
-    setPripojujeSe(true);
-    const vysledek = await presmerujNaStravuAutorizaci();
-    setPripojujeSe(false);
-    if (!vysledek.ok) return;
-  }
 
   const [params, setParams] = useSearchParams();
   // Stará adresa ?tab=heatmapa vede rovnou na klubovou mapu.
@@ -154,17 +141,6 @@ export default function StatistikyPlocha({
           Statistiky
         </h1>
         <div className="flex items-center gap-2.5">
-          {pohled === "osobni" && stravaPropojena === false && (
-            <button
-              type="button"
-              disabled={pripojujeSe}
-              onClick={() => void pripojitStravu()}
-              className="nahled-press relative inline-flex h-9 items-center justify-center gap-2 rounded-xl bg-akcent-100 px-3 text-[12.5px] lg:h-11 font-semibold text-akcent before:absolute before:-inset-y-1 before:inset-x-0 before:content-[''] disabled:opacity-60 min-[90rem]:h-[46px] min-[90rem]:border min-[90rem]:border-linka min-[90rem]:bg-povrch min-[90rem]:px-[18px] min-[90rem]:text-sm min-[90rem]:text-inkoust"
-            >
-              <Ikona nazev="link-2" className="hidden size-4 text-mech min-[90rem]:block" />
-              {pripojujeSe ? "Přesměrovávám…" : "Připojit Stravu"}
-            </button>
-          )}
           {pohled === "osobni" && maAktivity
             ? rucniTlacitko(
                 "nahled-press hidden h-11 items-center gap-2 rounded-xl bg-smrk px-[18px] text-sm font-semibold text-povrch hover:opacity-90 lg:inline-flex min-[90rem]:h-[46px]",
@@ -209,7 +185,6 @@ export default function StatistikyPlocha({
             <SouhrnSezony data={data} nejdelsi={nejdelsi} />
             <KartaCelkem data={data} nejdelsi={nejdelsi} poradi={poradi} />
             {stravaPropojena === true && <KartaStravaInfo />}
-            {strava !== undefined ? <div className="order-5 lg:order-none">{strava}</div> : null}
           </div>
           {rucniTlacitko(
             "nahled-press order-6 inline-flex h-12 w-full items-center justify-center rounded-xl bg-mlha px-4 text-sm font-semibold text-smrk lg:hidden",
