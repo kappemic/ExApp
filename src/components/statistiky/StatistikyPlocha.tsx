@@ -12,7 +12,6 @@ import Ikona from "../Ikona";
 import { useAuth } from "../../hooks/useAuth";
 import { getZebricek } from "../../lib/zebricky-api";
 import { IkonaGraf } from "../SeznamIkony";
-import RucniZapisSheet from "./RucniZapisSheet";
 import SparovatAktivituSheet from "./SparovatAktivituSheet";
 import StatistikyKlub from "./StatistikyKlub";
 import { ZALOZKY_DRAHA, tridaZalozky } from "../ProfilKusy";
@@ -71,7 +70,6 @@ export default function StatistikyPlocha(): JSX.Element {
   const [faze, setFaze] = useState<"nacitani" | "hotovo">("nacitani");
   const [data, setData] = useState<StatistikyResponse | null>(null);
   const [stravaPropojena, setStravaPropojena] = useState<boolean | null>(null);
-  const [rucniOtevren, setRucniOtevren] = useState<boolean>(false);
   const [sparovat, setSparovat] = useState<ApiAktivita | null>(null);
 
   async function nactiData(): Promise<void> {
@@ -125,29 +123,12 @@ export default function StatistikyPlocha(): JSX.Element {
   );
   const nacita = faze === "nacitani" || data === null;
   const maAktivity = data !== null && data.vypravy > 0;
-  const rucniTlacitko = (trida: string): JSX.Element => (
-    <button type="button" onClick={() => setRucniOtevren(true)} className={trida}>
-      <Ikona nazev="plus" className="hidden size-4 lg:block" />
-      <span className="lg:hidden">Zapsat kilometry ručně</span>
-      <span className="hidden lg:inline">Zapsat kilometry</span>
-    </button>
-  );
-
   return (
     <section aria-label="Osobní statistiky" className="flex flex-col gap-5 text-left min-[90rem]:gap-8">
       <div className="flex flex-col gap-4 min-[90rem]:gap-[18px]">
-      <div className="flex items-center justify-between gap-3 min-[90rem]:items-end">
-        <h1 className="font-display text-[28px] font-bold tracking-[-0.6px] text-inkoust min-[90rem]:text-[46px] min-[90rem]:leading-[45px] min-[90rem]:tracking-[-1.4px]">
-          Statistiky
-        </h1>
-        <div className="flex items-center gap-2.5">
-          {pohled === "osobni" && maAktivity
-            ? rucniTlacitko(
-                "nahled-press hidden h-11 items-center gap-2 rounded-xl bg-smrk px-[18px] text-sm font-semibold text-povrch hover:opacity-90 lg:inline-flex min-[90rem]:h-[46px]",
-              )
-            : null}
-        </div>
-      </div>
+      <h1 className="font-display text-[28px] font-bold tracking-[-0.6px] text-inkoust min-[90rem]:text-[46px] min-[90rem]:leading-[45px] min-[90rem]:tracking-[-1.4px]">
+        Statistiky
+      </h1>
 
       <div role="group" aria-label="Čí statistiky" className={ZALOZKY_DRAHA}>
         {POHLEDY.map((polozka) => (
@@ -186,20 +167,10 @@ export default function StatistikyPlocha(): JSX.Element {
             <KartaCelkem data={data} nejdelsi={nejdelsi} poradi={poradi} />
             {stravaPropojena === true && <KartaStravaInfo />}
           </div>
-          {rucniTlacitko(
-            "nahled-press order-6 inline-flex h-12 w-full items-center justify-center rounded-xl bg-mlha px-4 text-sm font-semibold text-smrk lg:hidden",
-          )}
         </div>
       )}
 
       </div>
-
-      <RucniZapisSheet
-        otevreno={rucniOtevren}
-        aktivity={data?.aktivity ?? []}
-        onZavrit={() => setRucniOtevren(false)}
-        onUlozeno={() => void nactiData()}
-      />
 
       {sparovat !== null && (
         <SparovatAktivituSheet
@@ -224,7 +195,7 @@ function KartaStravaInfo(): JSX.Element {
       <div className="min-w-0">
         <p className="text-sm font-semibold text-inkoust">Strava je spárovaná</p>
         <p className="mt-0.5 text-xs text-mech">
-          Nové aktivity se načtou samy. Ruční zápis zůstal pro výjimky.
+          Nové aktivity se načtou samy.
         </p>
       </div>
     </div>
