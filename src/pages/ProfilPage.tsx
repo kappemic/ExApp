@@ -14,7 +14,7 @@ import { nahratAvatar, useProfile } from "../hooks/useProfile";
 import ProfileForm from "../components/profil/ProfileForm";
 import { DlazdiceStatu, IdentitaProfilu, KARTA_UDAJU, ProfilovaKarta, RadekUdaje, ZALOZKY_DRAHA, tridaZalozky } from "../components/ProfilKusy";
 import Prepinac from "../components/Prepinac";
-import { vypniOznameni, zapniOznameni } from "../lib/push-odber";
+import { maAktivniOdber, vypniOznameni, zapniOznameni } from "../lib/push-odber";
 import { useSearchParams } from "react-router-dom";
 import { zobrazeniTelefonu } from "../shared/telefon";
 import { getMojeStatistiky } from "../lib/statistiky-api";
@@ -176,11 +176,19 @@ function kmCislo(km: number): string {
 
 /** Karta Oznámení: push v zařízení (jeden přepínač, server druhy zpráv nerozlišuje). */
 function OznameniKarta(): JSX.Element {
-  const [zapnuto, setZapnuto] = useState<boolean>(
-    () => typeof Notification !== "undefined" && Notification.permission === "granted",
-  );
+  const [zapnuto, setZapnuto] = useState(false);
   const [bezi, setBezi] = useState(false);
   const [hlaska, setHlaska] = useState<string | null>(null);
+
+  useEffect(() => {
+    let platne = true;
+    void maAktivniOdber().then((aktivni) => {
+      if (platne) setZapnuto(aktivni);
+    });
+    return () => {
+      platne = false;
+    };
+  }, []);
 
   async function prepnout(nove: boolean): Promise<void> {
     if (bezi) return;

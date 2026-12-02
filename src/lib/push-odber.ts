@@ -35,6 +35,21 @@ async function registrace(): Promise<ServiceWorkerRegistration> {
   ]);
 }
 
+/**
+ * Jestli zařízení opravdu odebírá push. Samotné povolení v prohlížeči nestačí:
+ * dá se udělit a odběr pak selže (třeba když server nemá VAPID klíče).
+ */
+export async function maAktivniOdber(): Promise<boolean> {
+  if (typeof Notification === "undefined" || Notification.permission !== "granted") return false;
+  if (!("serviceWorker" in navigator) || !("PushManager" in window)) return false;
+  try {
+    const sw = await registrace();
+    return (await sw.pushManager.getSubscription()) !== null;
+  } catch {
+    return false;
+  }
+}
+
 export async function zapniOznameni(): Promise<VysledekOdberu> {
   if (!("Notification" in window) || !("serviceWorker" in navigator) || !("PushManager" in window)) {
     return { ok: false, chyba: "Tenhle prohlížeč oznámení na plochu neumí." };
@@ -59,7 +74,7 @@ export async function zapniOznameni(): Promise<VysledekOdberu> {
     const klicTelo = await ctiJsonTelo(klicOdpoved);
     const verejny = jeRecord(klicTelo) ? klicTelo["verejnyKlic"] : null;
     if (!klicOdpoved.ok || typeof verejny !== "string" || verejny.length === 0) {
-      return { ok: false, chyba: "Oznámení na telefon teď nejsou zapnutá." };
+      return { ok: false, chyba: "Oznámení zatím nejsou na serveru nastavená. Dej vědět správci aplikace." };
     }
     const sw = await registrace();
     const odber = await sw.pushManager.subscribe({

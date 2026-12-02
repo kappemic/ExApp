@@ -40,7 +40,7 @@ export function registrujPush(app: Express): void {
     void vyzadujPrihlaseni(req, res, () => {
       void (async (): Promise<void> => {
         if (verejnyKlicPush() === null) {
-          posliChybu(res, "PUSH_NENI_NASTAVENY", "Oznámení na telefon teď nejsou zapnutá.");
+          posliChybu(res, "PUSH_NENI_NASTAVENY", "Oznámení zatím nejsou na serveru nastavená. Dej vědět správci aplikace.");
           return;
         }
         const odber = ctiOdber(req.body);
