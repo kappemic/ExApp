@@ -249,6 +249,7 @@ export function registrujUcty(app: Express): void {
           .select({
             code: registrationCodes.code,
             expiresAt: registrationCodes.expiresAt,
+            role: registrationCodes.role,
           })
           .from(registrationCodes)
           .where(sql`${registrationCodes.code} = ${overeni.data.kod}`)
@@ -263,6 +264,7 @@ export function registrujUcty(app: Express): void {
         const telo: OvereniKoduResponse = {
           platny: true,
           expiresAt: rozhodnuti.expiresAt,
+          role: rozhodnuti.role,
         };
         res.status(200).json(telo);
       } catch {

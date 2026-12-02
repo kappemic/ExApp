@@ -13,6 +13,7 @@ import {
   AuthVstup,
 } from "../components/Auth/authVstupy";
 import Ikona from "../components/Ikona";
+import { nazevRoleKodu, type RoleKodu } from "../config/roles";
 import { useAuth, type PoleRegistrace } from "../hooks/useAuth";
 import { VALIDACE, normalizujKod } from "../shared/api-types";
 
@@ -30,6 +31,7 @@ export default function RegisterPage(): JSX.Element {
   const [email, setEmail] = useState("");
   const [heslo, setHeslo] = useState("");
   const [kod, setKod] = useState("");
+  const [roleKodu, setRoleKodu] = useState<RoleKodu>("clen");
   const [krok, setKrok] = useState<1 | 2>(1);
   const [ukazatHeslo, setUkazatHeslo] = useState(false);
   const [chyby, setChyby] = useState<ChybyPoli>({});
@@ -48,6 +50,7 @@ export default function RegisterPage(): JSX.Element {
       return;
     }
     setChyby({});
+    setRoleKodu(vysledek.role);
     setKrok(2);
     setOdesilaSe(false);
   }
@@ -163,7 +166,8 @@ export default function RegisterPage(): JSX.Element {
             <div className="flex min-w-0 flex-1 flex-col gap-0.5">
               <p className="font-display text-sm font-bold tracking-[0.2px] text-smrk lg:text-[15px] lg:tracking-[0.3px]">{kod} · ověřeno</p>
               <p className="text-xs text-mech">
-                Školní expediční klub · <span className="hidden lg:inline">role </span>Člen
+                Školní expediční klub · <span className="hidden lg:inline">role </span>
+                {jeBootstrap ? "Admin" : nazevRoleKodu(roleKodu)}
               </p>
             </div>
             <button

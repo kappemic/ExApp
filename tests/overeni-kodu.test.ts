@@ -46,8 +46,20 @@ describe("rozhodniOvereniKodu", () => {
     expect(vysledek).toEqual({
       platny: true,
       expiresAt: "2026-11-18T12:10:00.000Z",
+      role: "clen",
     });
     expect(radky).toEqual([radek]);
+  });
+
+  it("platný kód vrátí roli z řádku, neznámá role spadne na člena", () => {
+    expect(rozhodniOvereniKodu([{ ...radek, role: "clen-rady" }], "ABCDEFGH", ted)).toMatchObject({
+      platny: true,
+      role: "clen-rady",
+    });
+    expect(rozhodniOvereniKodu([{ ...radek, role: "admin" }], "ABCDEFGH", ted)).toMatchObject({
+      platny: true,
+      role: "clen",
+    });
   });
 });
 

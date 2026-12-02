@@ -113,7 +113,7 @@ export interface PrihlaseniVstup {
 }
 
 export type VysledekOvereniKodu =
-  | { ok: true; expiresAt: string }
+  | { ok: true; expiresAt: string; role: RoleKodu }
   | { ok: false; chyba: string };
 
 export type PoleRegistrace =
@@ -513,9 +513,9 @@ function validujTvarKodu(kod: string): string | null {
 
 function jeOvereniKodu(
   telo: unknown,
-): telo is { platny: true; expiresAt: string } {
+): telo is { platny: true; expiresAt: string; role?: unknown } {
   if (typeof telo !== "object" || telo === null) return false;
-  const kandidat = telo as { platny?: unknown; expiresAt?: unknown };
+  const kandidat = telo as { platny?: unknown; expiresAt?: unknown; role?: unknown };
   return kandidat.platny === true && typeof kandidat.expiresAt === "string";
 }
 
@@ -1145,7 +1145,7 @@ export function AuthProvider({ children }: { children: ReactNode }): JSX.Element
       if (odpoved.druh === "sit") return { ok: false, chyba: BEZ_SPOJENI_KOD };
       if (odpoved.druh === "odpoved") {
         if (odpoved.status === 200 && jeOvereniKodu(odpoved.telo)) {
-          return { ok: true, expiresAt: odpoved.telo.expiresAt };
+          return { ok: true, expiresAt: odpoved.telo.expiresAt, role: roleKoduNeboClen(odpoved.telo.role) };
         }
         return { ok: false, chyba: hlaskaOvereni(odpoved.telo) };
       }
@@ -1153,7 +1153,7 @@ export function AuthProvider({ children }: { children: ReactNode }): JSX.Element
       if (nalezeny === undefined || !jePlatnyKod(nalezeny, Date.now())) {
         return { ok: false, chyba: VALIDACNI_ZPRAVY.kodNeznamy };
       }
-      return { ok: true, expiresAt: nalezeny.expiresAt };
+      return { ok: true, expiresAt: nalezeny.expiresAt, role: nalezeny.role };
     },
     [],
   );

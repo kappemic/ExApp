@@ -94,6 +94,8 @@ export interface OvereniKoduRequest {
 export interface OvereniKoduResponse {
   platny: true;
   expiresAt: string;
+  /** Role, se kterou se podle kódu založí účet. Chybí = `clen` (starší server). */
+  role?: RoleKodu;
 }
 
 export interface PrihlaseniRequest {
