@@ -1,5 +1,5 @@
 import { useState, type JSX } from "react";
-import { urlZastupneFotky, useZastupnaFotka } from "../../lib/zastupne-fotky";
+import { urlZastupneFotky, useZastupnaFotka, type PovoleniZastupne } from "../../lib/zastupne-fotky";
 import PostupnaFotka from "../fotky/PostupnaFotka";
 import KrajinaVypravy from "./KrajinaVypravy";
 
@@ -28,9 +28,9 @@ function FotkaPresKrajinu({ src }: { src: string }): JSX.Element {
 }
 
 /**
- * Stand-in picture. A finished trip never borrows one: the photo stays
- * on the trip it was taken on. The landscape stays underneath until
- * the foreign photo has loaded.
+ * Stand-in picture. A finished trip never borrows one taken on another trip;
+ * the calendar lets it use the cover album (`"album"`). The landscape stays
+ * underneath until the foreign photo has loaded.
  */
 export default function ZastupnySnimek({
   id,
@@ -39,7 +39,7 @@ export default function ZastupnySnimek({
 }: {
   id: string;
   datum: string;
-  povolit: boolean;
+  povolit: PovoleniZastupne;
 }): JSX.Element {
   const zdroj = useZastupnaFotka(id, povolit);
   const src = zdroj === null ? null : urlZastupneFotky(zdroj);

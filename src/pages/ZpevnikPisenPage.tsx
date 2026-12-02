@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState, type CSSProperties, type JSX } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import HlavickaZpet, { ZpetPocitac } from "../components/HlavickaZpet";
-import ConfirmDialog from "../components/kalendar/ConfirmDialog";
 import Ikona from "../components/Ikona";
 import SpodniSheet from "../components/shell/SpodniSheet";
 import { akordyZTela } from "../components/zpevnik/AkordovyProuzek";
@@ -11,7 +10,8 @@ import { PosouvaniLista, PosouvaniPilulka } from "../components/zpevnik/ZpevnikO
 import { ZpevnikZobrazeni } from "../components/zpevnik/ZpevnikZobrazeni";
 import { usePosouvani } from "../hooks/usePosouvani";
 import { useAuth } from "../hooks/useAuth";
-import { nactiPisen, smazPisen } from "../lib/zpevnik-api";
+import { nactiPisen } from "../lib/zpevnik-api";
+import { ctiNedavne, ctiStavNahodne, stavNahodne, vyberNahodnou, zapisNedavnou } from "../lib/zpevnik-nahodna";
 import { ctiNastaveni, zapisNastaveni, type NastaveniCteni } from "../lib/zpevnik-cteni";
 import { ctiPosun, zapisPosun } from "../lib/zpevnik-transpozice";
 import { maAkordy, opravRozpadleAkordy, pocetRadkuLyriky, posunTelo, prvniAkord, type ApiZpevnikPisen } from "../shared/zpevnik";
@@ -36,7 +36,10 @@ export default function ZpevnikPisenPage(): JSX.Element {
   const [pisen, setPisen] = useState<ApiZpevnikPisen | null>(null);
   const [chyba, setChyba] = useState<string | null>(null);
   const [posun, setPosun] = useState(0);
-  const [maze, setMaze] = useState(false);
+  // Seznam, ze kterého se vybírala náhodná píseň. Bez něj (přímý odkaz) tlačítko není.
+  const nahodneZ = ctiStavNahodne(location.state);
+  const dalsiKandidati = nahodneZ === null ? [] : nahodneZ.filter((kandidat) => kandidat !== id);
+  const muzeDalsiNahodnou = nahodneZ !== null && dalsiKandidati.length > 0;
 
   useEffect(() => {
     if (id === undefined) return;
@@ -73,15 +76,13 @@ export default function ZpevnikPisenPage(): JSX.Element {
     zapisNastaveni(localStorage, dalsi);
   }
 
-  async function smazat(): Promise<void> {
-    if (id === undefined) return;
-    const vysledek = await smazPisen(id);
-    if (!vysledek.ok) {
-      setChyba(vysledek.chyba);
-      setMaze(false);
-      return;
-    }
-    void navigate("/zpevnik");
+  function dalsiNahodna(): void {
+    if (nahodneZ === null) return;
+    const dalsi = vyberNahodnou(dalsiKandidati, ctiNedavne(sessionStorage));
+    if (dalsi === null) return;
+    zapisNedavnou(sessionStorage, dalsi);
+    window.scrollTo({ top: 0 });
+    void navigate(`/zpevnik/${dalsi}`, { state: stavNahodne(nahodneZ) });
   }
 
   const dvaSloupce = telo !== null && pocetRadkuLyriky(telo) <= RADKU_DO_DVOU_SLOUPCU;
@@ -126,23 +127,28 @@ export default function ZpevnikPisenPage(): JSX.Element {
               </h1>
               {pisen.autor.length > 0 && <p className="mt-1 text-[13px] text-ink-3 min-[90rem]:mt-3 min-[90rem]:text-[15px] min-[90rem]:text-mech">{pisen.autor}</p>}
             </div>
-            {schvaluje && id !== undefined && (
+            {((schvaluje && id !== undefined) || muzeDalsiNahodnou) && (
               <div className="hidden shrink-0 items-center gap-2.5 min-[90rem]:flex">
-                <button
-                  type="button"
-                  className="nahled-press inline-flex min-h-11 items-center rounded-xl px-2 text-[13px] font-semibold text-mech hover:text-inkoust min-[90rem]:h-[46px] min-[90rem]:px-3 min-[90rem]:text-sm"
-                  onClick={() => setMaze(true)}
-                >
-                  Smazat
-                </button>
-                <Link
-                  to={`/zpevnik/${id}/upravit`}
-                  state={{ odkud: `${location.pathname}${location.search}` }}
-                  className="nahled-press inline-flex min-h-11 items-center gap-2 rounded-xl px-2 text-[13px] font-semibold text-smrk min-[90rem]:h-[46px] min-[90rem]:bg-smrk min-[90rem]:px-[18px] min-[90rem]:text-sm min-[90rem]:text-papir"
-                >
-                  <Ikona nazev="pencil" className="hidden size-4 min-[90rem]:block" />
-                  Upravit
-                </Link>
+                {muzeDalsiNahodnou && (
+                  <button
+                    type="button"
+                    onClick={dalsiNahodna}
+                    className="nahled-press inline-flex h-[46px] items-center gap-2 rounded-xl border border-linka bg-povrch px-[18px] text-sm font-semibold text-inkoust hover:bg-povrch-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-smrk"
+                  >
+                    <Ikona nazev="shuffle" className="size-4" />
+                    Další náhodná
+                  </button>
+                )}
+                {schvaluje && id !== undefined && (
+                  <Link
+                    to={`/zpevnik/${id}/upravit`}
+                    state={{ odkud: `${location.pathname}${location.search}` }}
+                    className="nahled-press inline-flex min-h-11 items-center gap-2 rounded-xl px-2 text-[13px] font-semibold text-smrk min-[90rem]:h-[46px] min-[90rem]:bg-smrk min-[90rem]:px-[18px] min-[90rem]:text-sm min-[90rem]:text-papir"
+                  >
+                    <Ikona nazev="pencil" className="hidden size-4 min-[90rem]:block" />
+                    Upravit
+                  </Link>
+                )}
               </div>
             )}
           </div>
@@ -210,21 +216,23 @@ export default function ZpevnikPisenPage(): JSX.Element {
               </div>
             </aside>
           </div>
+
+          {muzeDalsiNahodnou && (
+            <button
+              type="button"
+              onClick={dalsiNahodna}
+              className="nahled-press mt-6 inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl border border-linka bg-povrch px-4 text-[14px] font-semibold text-inkoust focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-smrk min-[90rem]:hidden"
+            >
+              <Ikona nazev="shuffle" className="size-[18px]" />
+              Další náhodná píseň
+            </button>
+          )}
         </>
       )}
 
       <SpodniSheet otevreno={zobrazeni} titulek="Zobrazení" podtitul="Platí pro všechny písně v tomhle zařízení." onZavrit={() => setZobrazeni(false)}>
         <ZpevnikZobrazeni nastaveni={nastaveni} onZmena={zmenNastaveni} sAkordy={ukazPosun} />
       </SpodniSheet>
-
-      <ConfirmDialog
-        otevreno={maze}
-        nadpis="Smazat píseň?"
-        popis="Z knihy zmizí. Návrh se z toho neudělá."
-        potvrditPopisek="Ano, smazat"
-        onZrusit={() => setMaze(false)}
-        onPotvrdit={() => void smazat()}
-      />
     </main>
   );
 }

@@ -7,6 +7,7 @@ import type { Expedition } from "../../lib/mock-expeditions";
 import { pocetDni, rozlozSraz, rozsahDnu } from "../../lib/sraz";
 import type { ApiSchuzka } from "../../shared/api-types";
 import Ikona from "../Ikona";
+import SnimekVypravyDne from "./SnimekVypravyDne";
 
 const FOKUS =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-smrk";
@@ -121,25 +122,37 @@ function VelkaKarta({
 }): JSX.Element {
   const kdy = kdyVyprava(expedice);
   return (
-    <article className="flex flex-col gap-2.5 rounded-2xl border border-linka bg-povrch p-4 shadow-jemny">
-      <p className={`text-[11px] font-bold tracking-[0.4px] ${kdy.barva !== null ? TRIDY_BARVY[kdy.barva].text : "text-mech"}`}>
-        {kdy.text}
-      </p>
+    <article className="overflow-hidden rounded-2xl border border-linka bg-povrch shadow-jemny">
       <button
         type="button"
         onClick={() => onVyprava(expedice)}
-        className={`bez-prejeti text-left font-display text-lg font-bold text-inkoust ${FOKUS}`}
+        tabIndex={-1}
+        aria-hidden="true"
+        className="bez-prejeti relative block h-[148px] w-full"
       >
-        {expedice.nazev}
+        <SnimekVypravyDne key={expedice.id} expedice={expedice} />
+        <span aria-hidden="true" className="pointer-events-none absolute inset-0 border-b border-black/[0.08]" />
       </button>
-      <p className="text-[13px] text-mech">{metaVyprava(expedice)}</p>
-      <button
-        type="button"
-        onClick={() => onPrihlaseni(expedice)}
-        className={`nahled-press inline-flex h-11 w-full items-center justify-center rounded-xl bg-smrk px-4 text-sm font-semibold text-povrch ${FOKUS}`}
-      >
-        Přihlásit se
-      </button>
+      <div className="flex flex-col gap-2.5 p-4">
+        <p className={`text-[11px] font-bold tracking-[0.4px] ${kdy.barva !== null ? TRIDY_BARVY[kdy.barva].text : "text-mech"}`}>
+          {kdy.text}
+        </p>
+        <button
+          type="button"
+          onClick={() => onVyprava(expedice)}
+          className={`bez-prejeti text-left font-display text-lg font-bold text-inkoust ${FOKUS}`}
+        >
+          {expedice.nazev}
+        </button>
+        <p className="text-[13px] text-mech">{metaVyprava(expedice)}</p>
+        <button
+          type="button"
+          onClick={() => onPrihlaseni(expedice)}
+          className={`nahled-press inline-flex h-11 w-full items-center justify-center rounded-xl bg-smrk px-4 text-sm font-semibold text-povrch ${FOKUS}`}
+        >
+          Přihlásit se
+        </button>
+      </div>
     </article>
   );
 }

@@ -51,13 +51,15 @@ Snímek nadcházející výpravy je fotka z jiné, už proběhlé výpravy. Nesm
 
 ### Řádek
 
-Bez fotky: datum, název se srazem a kapacita. Náhled s fotkou mají jen nejbližší výprava a proběhlé. Neuzavřená po termínu má za kapacitou „neuzavřeno“.
+Bez fotky: datum, název se srazem a kapacita. Náhled s fotkou mají jen nejbližší výprava, proběhlé a náhled dne v kalendáři. Neuzavřená po termínu má za kapacitou „neuzavřeno“.
 
 ### Brzy
 
 Nejbližší výpravy a schůzky. Schůzka s časem `HH:MM` zmizí, jakmile ten čas v daný den uplyne. Bez času zůstane celý den. Na obrazovce je čas s tečkou, `16.20`.
 
 ### Kalendář
+
+Náhled výpravy ve vybraném dni má nahoře snímek vysoký 148 px, na telefonu i na počítači (`SnimekVypravyDne`). Proběhlá výprava ukáže vlastní fotku, ostatní a proběhlá bez fotek fotku z alba „Náhledy výprav“. Po termínu se nebere fotka z jiné výpravy.
 
 Měsíc sdílí buňku `DenKalendare`. Výprava je pás v barvě její palety, krátké jméno jen na začátku pásu. Schůzka je okrová tečka, v buňce bez jména. Dny mimo měsíc mají tišší číslo, stejné bílé pozadí. V denním dialogu je u schůzky čas vedle třídy (`16.20 · 216`). „Jednorázová“ a „Týdenní“ se v tom řádku nepíšou. Tužka a koš jsou vlevo na řádku se štítkem, název je pod nimi přes celou šířku.
 

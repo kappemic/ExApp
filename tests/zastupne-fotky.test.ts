@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { ApiFotka } from "../src/shared/api-typy/expedice";
 import {
   fotkyMimoNahled,
+  povolenaZastupna,
   priradZastupne,
   urlZastupneFotky,
   vyberZastupnou,
@@ -99,6 +100,16 @@ describe("zastupne fotky", () => {
   it("vyber nezavisi na poradi fotek z API", () => {
     const ids = vypravy(20);
     expect(priradZastupne(ids, [...album(7)].reverse())).toEqual(priradZastupne(ids, album(7)));
+  });
+
+  it("vyprava po terminu si pujci jen z alba nahledu", () => {
+    const zAlba = { idAlba: ALBUM_NAHLEDY_ID, fotkaId: "f" };
+    const zVypravy = { idAlba: "minula", fotkaId: "f" };
+    expect(povolenaZastupna(zAlba, "album")).toEqual(zAlba);
+    expect(povolenaZastupna(zVypravy, "album")).toBeNull();
+    expect(povolenaZastupna(zVypravy, true)).toEqual(zVypravy);
+    expect(povolenaZastupna(zAlba, false)).toBeNull();
+    expect(povolenaZastupna(null, "album")).toBeNull();
   });
 
   it("fotku z alba nahledu bere pres soubor alba", () => {

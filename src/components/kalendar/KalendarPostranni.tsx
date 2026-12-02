@@ -9,7 +9,7 @@ import { pocetDni, rozlozSraz } from "../../lib/sraz";
 import type { ApiSchuzka } from "../../shared/api-types";
 import Ikona from "../Ikona";
 import { RailKarta, RailRadek } from "../vypravy-nahled/RailKarta";
-import ZastupnySnimek from "../vypravy-nahled/ZastupnySnimek";
+import SnimekVypravyDne from "./SnimekVypravyDne";
 import { kapacitaText, KartaUdalosti, kdyVyprava, nadpisDne } from "./KalendarDenSeznam";
 import { useNabeh } from "../../lib/pohyb";
 
@@ -36,7 +36,7 @@ function KartaVypravyDne({
   return (
     <article className="overflow-hidden rounded-2xl border border-linka bg-povrch shadow-denik">
       <button type="button" onClick={onDetail} className={`bez-prejeti relative block h-[148px] w-full ${FOKUS}`} aria-label={`Detail výpravy ${expedice.nazev}`}>
-        <ZastupnySnimek id={expedice.id} datum={expedice.datum} povolit={!probehla && expedice.stav !== "proběhlá"} />
+        <SnimekVypravyDne key={expedice.id} expedice={expedice} />
         <span aria-hidden="true" className="pointer-events-none absolute inset-0 border-b border-black/[0.08]" />
       </button>
       <div className="flex flex-col gap-3 p-[18px]">

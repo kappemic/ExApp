@@ -241,14 +241,24 @@ export function nastavZadateleZastupnych(idVyprav: readonly string[]): void {
   oznam();
 }
 
+/** `album` borrows only from the cover album, never a photo taken on another trip. */
+export type PovoleniZastupne = boolean | "album";
+
 /** Null when the stand-in is not allowed, or no unused foreign photo is left. */
 export function useZastupnaFotka(
   idVypravy: string,
-  povolit: boolean,
+  povolit: PovoleniZastupne,
 ): ZdrojZastupneFotky | null {
   const aktualni = useSyncExternalStore(prihlas, () => snimek, () => snimek);
-  if (!povolit) return null;
-  return aktualni.prirazeni.get(idVypravy) ?? null;
+  return povolenaZastupna(aktualni.prirazeni.get(idVypravy) ?? null, povolit);
+}
+
+export function povolenaZastupna(
+  zdroj: ZdrojZastupneFotky | null,
+  povolit: PovoleniZastupne,
+): ZdrojZastupneFotky | null {
+  if (zdroj === null || povolit === false) return null;
+  return povolit === "album" && zdroj.idAlba !== ALBUM_NAHLEDY_ID ? null : zdroj;
 }
 
 export function urlZastupneFotky(zdroj: ZdrojZastupneFotky): string {
