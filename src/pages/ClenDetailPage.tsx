@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import HlavickaZpet, { AkceHlavicky, ZpetPocitac } from "../components/HlavickaZpet";
 import PrazdnyStav from "../components/PrazdnyStav";
 import { useStavStranky } from "../hooks/useStavStranky";
+import { TLACITKO_PRIMARNI, TLACITKO_SEKUNDARNI } from "../components/ovladani";
 import { DlazdiceStatu, IdentitaProfilu, KARTA_UDAJU, ProfilovaKarta, RadekUdaje, ZALOZKY_DRAHA, tridaZalozky } from "../components/ProfilKusy";
 import Ikona from "../components/Ikona";
 import { barvaAvataru } from "../components/AvatarKruh";
@@ -157,11 +158,11 @@ export default function ClenDetailPage(): JSX.Element {
   const jsemTo = user !== null && clen !== null && user.id === clen.id;
 
   return (
-    <main className="mx-auto w-full max-w-lg px-5 pb-6 sm:max-w-[46rem] pt-4 sm:px-6 sm:pt-8 min-[90rem]:max-w-none min-[90rem]:px-10 min-[90rem]:pb-14 min-[90rem]:pt-11">
+    <main className="mx-auto w-full max-w-[46rem] px-5 pb-6 pt-4 sm:px-6 sm:pt-8 min-[90rem]:max-w-none min-[90rem]:px-10 min-[90rem]:pb-14 min-[90rem]:pt-11">
       <HlavickaZpet
         zpet="/cleny"
         zpetPopisek="Zpět na členy"
-        titulek="Člen"
+        titulek={clen?.jmeno ?? "Člen"}
         className="min-[90rem]:hidden"
         akce={
           isSuperadmin && clen !== null ? (
@@ -199,14 +200,20 @@ export default function ClenDetailPage(): JSX.Element {
               <section className="flex flex-col gap-2.5 rounded-2xl border border-linka bg-povrch p-4 shadow-jemny">
                 <h3 className="font-sans text-[15px] font-semibold tracking-normal text-inkoust">Soukromá zpráva</h3>
                 <p className="text-[13px] leading-[18px] text-mech">Otevře soukromý chat. Uvidíte ho jen vy dva.</p>
-                <Link
-                  to={chatCil}
-                  className="nahled-press inline-flex h-11 w-full items-center justify-center rounded-xl bg-smrk px-4 text-sm font-semibold text-povrch"
-                >
+                <Link to={chatCil} className={`${TLACITKO_PRIMARNI} w-full`}>
+                  <Ikona nazev="message-circle" className="size-4" />
                   Napsat zprávu
                 </Link>
               </section>
             ) : null}
+            <div role="tablist" aria-label="Části profilu" className={ZALOZKY_DRAHA}>
+              {(["prehled", "vypravy"] as const).map((id) => (
+                <button key={id} type="button" role="tab" aria-selected={zalozka === id} onClick={() => setZalozka(id)} className={tridaZalozky(zalozka === id)}>
+                  {id === "prehled" ? "Přehled" : "Výpravy"}
+                </button>
+              ))}
+            </div>
+            {zalozka === "prehled" ? (
             <ul aria-label="Údaje člena" className={KARTA_UDAJU}>
               <RadekUdaje popisek="E-mail" hodnota={clen.email} />
               <RadekUdaje popisek="Telefon" hodnota={zobrazeniTelefonu(clen.telefon).text} />
@@ -217,14 +224,19 @@ export default function ClenDetailPage(): JSX.Element {
               <RadekUdaje popisek="Role" hodnota={popisekClena(profilClena(clen), clen.isSuperadmin)} />
               <RadekUdaje popisek="Základna" hodnota={zakladna} />
             </ul>
-            {vypravy !== null && vypravy.length > 0 ? (
+            ) : null}
+            {vypravy === null ? null : serazeneVypravy.length === 0 ? (
+              zalozka === "vypravy" ? (
+                <PrazdnyStav ikona={<IkonaKompas />} nadpis="Zatím žádná výprava" text="Až se člen přihlásí na výpravu, objeví se tady." />
+              ) : null
+            ) : (
               <section className="overflow-hidden rounded-2xl border border-linka bg-povrch">
                 <div className="flex items-center justify-between px-3.5 pb-2 pt-3.5">
-                  <h2 className="font-display text-base font-bold text-inkoust">Výpravy</h2>
-                  <span className="text-[13px] font-medium text-ink-3">{vypravy.length}</span>
+                  <h2 className="font-display text-base font-bold text-inkoust">{zalozka === "prehled" ? "Poslední výpravy" : "Výpravy"}</h2>
+                  <span className="text-[13px] font-medium text-ink-3">{serazeneVypravy.length}</span>
                 </div>
                 <ul className="m-0 list-none divide-y divide-linka p-0">
-                  {serazeneVypravy.map((vyprava) => (
+                  {(zalozka === "prehled" ? serazeneVypravy.slice(0, 4) : serazeneVypravy).map((vyprava) => (
                     <li key={vyprava.id}>
                       <Link
                         to={`/vypravy/${encodeURIComponent(vyprava.id)}`}
@@ -241,11 +253,11 @@ export default function ClenDetailPage(): JSX.Element {
                   ))}
                 </ul>
               </section>
-            ) : null}
+            )}
             {isSuperadmin ? (
               <button
                 type="button"
-                className="nahled-press inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl border border-linka bg-povrch px-4 text-sm font-semibold text-inkoust"
+                className={`${TLACITKO_SEKUNDARNI} w-full`}
                 onClick={otevriSpravu}
               >
                 <Ikona nazev="settings-2" className="size-4 text-mech" />
@@ -273,7 +285,7 @@ export default function ClenDetailPage(): JSX.Element {
                   <button
                     type="button"
                     onClick={otevriSpravu}
-                    className="nahled-press inline-flex h-[46px] items-center gap-2 rounded-xl border border-linka bg-povrch px-4 text-sm font-semibold text-inkoust hover:bg-povrch-2"
+                    className={TLACITKO_SEKUNDARNI}
                   >
                     <Ikona nazev="settings-2" className="size-4 text-mech" />
                     Spravovat
@@ -282,10 +294,10 @@ export default function ClenDetailPage(): JSX.Element {
                 {!jsemTo ? (
                   <Link
                     to={chatCil}
-                    className="nahled-press inline-flex h-[46px] items-center gap-2 rounded-xl bg-smrk px-[18px] text-sm font-semibold text-povrch hover:opacity-90"
+                    className={TLACITKO_PRIMARNI}
                   >
                     <Ikona nazev="message-circle" className="size-4" />
-                    Napsat
+                    Napsat zprávu
                   </Link>
                 ) : null}
               </div>

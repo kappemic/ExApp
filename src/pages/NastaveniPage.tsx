@@ -7,6 +7,7 @@ import { chybaKombinace3D, smiNaVypravy } from "../config/roles";
 import { useAuth } from "../hooks/useAuth";
 import { nactiCleny } from "../lib/admin-clenove";
 import type { UserListItem } from "../shared/api-types";
+import { TLACITKO_PRIMARNI } from "../components/ovladani";
 
 /** Kdo co smí. Hodnoty drží guardy na serveru, tady se jen ukazují (viz config/roles.ts). */
 function opravneni(): Array<{ popisek: string; hodnota: string }> {
@@ -56,15 +57,15 @@ export default function NastaveniPage(): JSX.Element {
   }
 
   return (
-    <main className="mx-auto w-full max-w-lg px-5 sm:max-w-[46rem] pb-6 pt-4 sm:px-6 sm:pt-8 min-[90rem]:max-w-none min-[90rem]:px-10 min-[90rem]:pb-14 min-[90rem]:pt-11">
-      <HlavickaZpet zpet="/vice" zpetPopisek="Zpět na Více" titulek="Nastavení" varianta="nadpis" className="min-[90rem]:hidden" />
+    <main className="mx-auto w-full max-w-[46rem] px-5 pb-6 pt-4 sm:px-6 sm:pt-8 min-[90rem]:max-w-none min-[90rem]:px-10 min-[90rem]:pb-14 min-[90rem]:pt-11">
+      <HlavickaZpet zpet="/vice" zpetPopisek="Zpět na Více" titulek="Nastavení" className="min-[90rem]:hidden" />
       <ZpetPocitac zpet="/vypravy" popisek="Zpět" />
       <div className="hidden items-end justify-between min-[90rem]:flex">
         <h1 className="font-display text-[46px] font-bold leading-[45px] tracking-[-1.4px] text-inkoust">Nastavení</h1>
         <button
           type="submit"
           form="nastaveni-form"
-          className="nahled-press inline-flex h-[46px] items-center gap-2 rounded-xl bg-smrk px-[18px] text-sm font-semibold text-povrch hover:opacity-90"
+          className={TLACITKO_PRIMARNI}
         >
           <Ikona nazev="check" className="size-4" />
           Uložit změny
@@ -170,7 +171,7 @@ export default function NastaveniPage(): JSX.Element {
           </p>
         ) : null}
 
-        <button type="submit" className="nahled-press h-12 w-full rounded-xl bg-smrk px-4 text-sm font-semibold text-povrch min-[90rem]:hidden">
+        <button type="submit" className={`${TLACITKO_PRIMARNI} w-full min-[90rem]:hidden`}>
           Uložit změny
         </button>
       </form>

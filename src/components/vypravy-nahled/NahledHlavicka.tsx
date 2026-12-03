@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type JSX, type ReactNode } from "react";
+import type { JSX, ReactNode } from "react";
+import { TLACITKO_PRIMARNI, tridaCipu, PREPINAC_DRAHA, tridaVolbyPrepinace } from "../ovladani";
 import { Link } from "react-router-dom";
 import { TlacitkoZpet, ZpetPocitac } from "../HlavickaZpet";
 import Ikona, { type NazevIkony } from "../Ikona";
@@ -61,20 +62,12 @@ export default function NahledHlavicka({
 }): JSX.Element {
   const maDotaz = dotaz.trim().length > 0;
   const vKalendari = zobrazeni === "kalendar";
-  const [hledaniMobil, setHledaniMobil] = useState<boolean>(maDotaz);
-  const poleRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    if (hledaniMobil) poleRef.current?.focus();
-  }, [hledaniMobil]);
-
   const pole = (
     <div role="search" className="relative w-full min-w-0">
       <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-3">
         <Ikona nazev="search" className="size-[17px]" />
       </span>
       <input
-        ref={poleRef}
         id={hledaniId}
         type="search"
         name="nazev"
@@ -85,7 +78,7 @@ export default function NahledHlavicka({
         autoComplete="off"
         spellCheck={false}
         enterKeyHint="search"
-        className={`h-[46px] w-full rounded-xl border border-linka bg-povrch py-2 pl-[40px] text-base text-inkoust outline-none placeholder:text-ink-3 focus:border-pole min-[90rem]:text-sm ${
+        className={`h-[46px] w-full rounded-xl border border-linka bg-povrch py-2 pl-[40px] text-base text-inkoust outline-none placeholder:text-ink-3 focus:border-pole ${
           maDotaz ? "pr-12" : "pr-3.5"
         }`}
       />
@@ -103,7 +96,7 @@ export default function NahledHlavicka({
   );
 
   return (
-    <header className={`flex flex-col ${vKalendari ? "gap-5 min-[90rem]:gap-8 min-[90rem]:pt-1" : "gap-[22px] min-[90rem]:gap-[18px]"}`}>
+    <header className="flex flex-col gap-5 min-[90rem]:gap-8">
       {podstranka !== undefined ? <ZpetPocitac zpet="/vypravy" popisek="Všechny výpravy" className="!mb-0" /> : null}
       <div className="flex min-w-0 items-center justify-between gap-3 min-[90rem]:items-end">
         <div className="flex min-w-0 items-center gap-3">
@@ -121,24 +114,14 @@ export default function NahledHlavicka({
           </p>
         </div>
         </div>
-        <div className={`flex shrink-0 items-center gap-3 ${vKalendari ? "max-[90rem]:hidden min-[90rem]:gap-2.5" : ""}`}>
-              <button
-                type="button"
-                onClick={() => setHledaniMobil((pred) => !pred)}
-                aria-label="Hledat výpravu"
-                aria-expanded={hledaniMobil}
-                aria-controls={hledaniId}
-                className={`nahled-press flex size-11 touch-manipulation items-center justify-center rounded-xl border border-linka bg-povrch text-mech min-[90rem]:hidden ${FOKUS}`}
-              >
-                <Ikona nazev="search" className="size-[18px]" />
-              </button>
+        <div className="flex shrink-0 items-center gap-3 min-[90rem]:gap-2.5">
               <div className="hidden w-[252px] min-[90rem]:block">{pole}</div>
           {novaVyprava !== undefined ? (
             <button
               type="button"
               onClick={novaVyprava}
               aria-label="Nová výprava"
-              className={`nahled-press inline-flex h-11 touch-manipulation select-none items-center justify-center gap-1.5 rounded-xl bg-smrk px-3.5 text-[13.5px] font-semibold text-papir hover:opacity-90 min-[90rem]:h-[46px] min-[90rem]:gap-2 min-[90rem]:pl-4 min-[90rem]:pr-[18px] min-[90rem]:text-sm ${FOKUS}`}
+              className={`${TLACITKO_PRIMARNI} select-none`}
             >
               <Ikona nazev="plus" className="size-4" />
               <span className="min-[90rem]:hidden">Nová</span>
@@ -148,16 +131,14 @@ export default function NahledHlavicka({
         </div>
       </div>
 
-      {hledaniMobil && !vKalendari ? <div className="min-[90rem]:hidden">{pole}</div> : null}
+      <div className="min-[90rem]:hidden">{pole}</div>
 
       <div className={`flex min-w-0 flex-col gap-[22px] min-[90rem]:flex-row min-[90rem]:items-center min-[90rem]:justify-between ${vKalendari ? "min-[90rem]:border-b min-[90rem]:border-linka min-[90rem]:pb-4" : ""}`}>
         {podstranka === undefined ? (
         <div
           role="group"
           aria-label="Zobrazení výprav"
-          className={`inline-flex w-fit items-center min-[90rem]:h-auto min-[90rem]:gap-0.5 min-[90rem]:bg-povrch-2 min-[90rem]:p-1 ${
-            vKalendari ? "gap-2 min-[90rem]:rounded-xl" : "h-9 gap-0.5 rounded-[18px] bg-povrch-2 p-[3px] min-[90rem]:rounded-[13px]"
-          }`}
+          className={PREPINAC_DRAHA}
         >
           {VOLBY.map((volba) => {
             const aktivni = volba.id === zobrazeni;
@@ -167,21 +148,11 @@ export default function NahledHlavicka({
                 type="button"
                 aria-pressed={aktivni}
                 onClick={() => onZobrazeni(volba.id)}
-                className={`bez-prejeti inline-flex touch-manipulation select-none items-center transition-colors motion-reduce:transition-none ${
-                  vKalendari ? "h-8 rounded-full px-3 text-[13px] max-[90rem]:border" : "h-[30px] gap-1.5 rounded-[15px] px-3 text-[12.5px]"
-                } min-[90rem]:h-auto min-[90rem]:gap-[7px] min-[90rem]:rounded-[9px] min-[90rem]:px-3.5 min-[90rem]:py-[7px] min-[90rem]:text-[13.5px] ${FOKUS} ${
-                  vKalendari
-                    ? aktivni
-                      ? "font-semibold text-povrch max-[90rem]:border-transparent max-[90rem]:bg-smrk min-[90rem]:bg-povrch min-[90rem]:text-inkoust"
-                      : "font-medium text-mech max-[90rem]:border-linka max-[90rem]:bg-povrch hover:text-inkoust"
-                    : aktivni
-                      ? "bg-povrch font-semibold text-inkoust shadow-[0_1px_2px_#1c261514] min-[90rem]:shadow-none"
-                      : "font-medium text-mech hover:text-inkoust"
-                }`}
+                className={tridaVolbyPrepinace(aktivni)}
               >
                 <Ikona
                   nazev={volba.ikona}
-                  className={`size-[13px] min-[90rem]:size-[15px] ${vKalendari ? "max-[90rem]:hidden" : ""} ${aktivni ? "text-inkoust" : "text-ink-3"}`}
+                  className={`size-[14px] ${aktivni ? "text-inkoust" : "text-ink-3"}`}
                 />
                 <span>{volba.popisek}</span>
               </button>
@@ -199,11 +170,7 @@ export default function NahledHlavicka({
                   key={volba.id}
                   to={volba.cesta}
                   aria-current={vybrano ? "page" : undefined}
-                  className={`nahled-press relative inline-flex h-8 shrink-0 touch-manipulation items-center rounded-full border px-3 text-[13px] before:absolute before:-inset-x-1 before:-inset-y-1.5 min-[90rem]:h-auto min-[90rem]:px-[13px] min-[90rem]:py-[7px] ${FOKUS} ${
-                    vybrano
-                      ? "border-transparent bg-smrk font-semibold text-povrch min-[90rem]:bg-inkoust"
-                      : "border-linka bg-povrch font-medium text-mech min-[90rem]:bg-transparent"
-                  }`}
+                  className={tridaCipu(vybrano)}
                 >
                   {volba.popisek}
                 </Link>

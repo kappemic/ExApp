@@ -1,4 +1,5 @@
 import { useEffect, useState, type ChangeEvent, type JSX, type ReactNode } from "react";
+import { PREPINAC_DRAHA, tridaVolbyPrepinace } from "./ovladani";
 import { overSouborAvataru, urlAvataruProZobrazeni } from "../lib/storage/avatar";
 import Ikona from "./Ikona";
 
@@ -223,9 +224,7 @@ export function ProfilovaKarta({
 }
 
 /** Přepínač záložek na počítači (Oznámení / Účet / Statistiky, Přehled / Výpravy). */
-export const ZALOZKY_DRAHA = "inline-flex w-fit items-center gap-0.5 rounded-xl bg-povrch-2 p-1";
+export const ZALOZKY_DRAHA = PREPINAC_DRAHA;
 export function tridaZalozky(aktivni: boolean): string {
-  return `bez-prejeti rounded-[9px] px-3.5 py-[7px] text-[13.5px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-smrk ${
-    aktivni ? "bg-povrch font-semibold text-inkoust" : "font-medium text-mech hover:text-inkoust"
-  }`;
+  return tridaVolbyPrepinace(aktivni);
 }

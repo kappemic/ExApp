@@ -12,6 +12,7 @@ import type {
   UpravitExpediciRequest,
   VytvoritExpediciRequest,
 } from "../shared/api-types";
+import { TLACITKO_PRIMARNI } from "../components/ovladani";
 
 const ID_FORMULARE = "nova-vyprava-form";
 
@@ -127,7 +128,7 @@ export default function NovaVypravaPage(): JSX.Element {
             type="submit"
             form={ID_FORMULARE}
             disabled={vytvariSe}
-            className="nahled-press inline-flex h-[46px] items-center gap-2 rounded-xl bg-smrk px-[18px] text-sm font-semibold text-papir hover:opacity-90 disabled:opacity-60"
+            className={TLACITKO_PRIMARNI}
           >
             <Ikona nazev="check" className="size-4" />
             {vytvariSe ? "Ukládám…" : "Vytvořit výpravu"}

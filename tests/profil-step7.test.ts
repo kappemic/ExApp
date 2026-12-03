@@ -376,23 +376,18 @@ describe("Mobil 360px — layout bez horizontálního scrollu", () => {
     expect(obsah).toContain("min-h-[44px]");
     expect(obsah).toContain("min-w-[44px]");
     expect(obsah).toContain("touch-manipulation");
-    expect(obsah).toContain("max-w-full");
-    expect(obsah).toContain("flex-wrap");
   });
 
-  it("taby: 4 role=tab, klikatelné, klávesnice + aria", () => {
+  it("profil je bez záložek, staré adresy dál vedou správně", () => {
     const obsah = cti(PROFIL_PAGE);
-    expect(obsah).toContain('role="tablist"');
-    expect(obsah).toContain('role="tab"');
-    expect(obsah).toContain('role="tabpanel"');
-    expect(obsah).toContain("osobni");
-    expect(obsah).toContain("strava");
-    expect(obsah).toContain("statistiky");
-    expect(obsah).toContain("heatmapa");
-    expect(obsah).toContain("aria-selected");
-    expect(obsah).toContain("onClick");
-    expect(obsah).toContain("ArrowRight");
-    expect(obsah).toContain("tab-");
+    expect(obsah).not.toContain('role="tablist"');
+    expect(obsah).not.toContain('role="tab"');
+    // ?tab=strava / heatmapa / statistiky dál otevřou Statistiky, osobni a oznameni profil.
+    expect(obsah).toContain('hodnota === "strava"');
+    expect(obsah).toContain('hodnota === "heatmapa"');
+    expect(obsah).toContain('hodnota === "statistiky"');
+    expect(obsah).toContain("<OznameniKarta />");
+    expect(obsah).toContain("<StravaKarta");
   });
 
   it("ProfileForm: sticky Uložit bar + safe-area + 1→2 sloupce (žádný fixní 360px+ šířkový layout)", () => {

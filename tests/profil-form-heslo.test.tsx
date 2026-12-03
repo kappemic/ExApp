@@ -15,11 +15,20 @@ describe("ProfileForm: současné heslo", () => {
     <ProfileForm pocatecni={uzivatel} onUlozeno={() => undefined} />,
   );
 
-  it("pole je vidět mimo sekci nového hesla, s nápovědou", () => {
+  it("pole stojí před novým heslem a nezávisí na něm, s nápovědou", () => {
     const pole = html.indexOf('id="profil-soucasne-heslo"');
     expect(pole).toBeGreaterThan(-1);
-    expect(pole).toBeLessThan(html.indexOf("<fieldset"));
+    expect(pole).toBeLessThan(html.indexOf('id="profil-heslo"'));
     expect(html).toContain("Vyplň jen při změně e-mailu nebo hesla.");
     expect(html).toContain('aria-describedby="profil-soucasne-heslo-napoveda"');
+  });
+
+  it("varianta řádků drží změnu hesla sbalenou za tlačítkem", () => {
+    const radky = renderToStaticMarkup(
+      <ProfileForm pocatecni={uzivatel} onUlozeno={() => undefined} variant="radky" sHeslem />,
+    );
+    expect(radky).toContain("Změnit heslo");
+    expect(radky).toContain('aria-expanded="false"');
+    expect(radky).toContain('id="profil-zmena-hesla" class="hidden"');
   });
 });

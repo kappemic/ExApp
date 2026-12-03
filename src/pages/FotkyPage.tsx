@@ -35,6 +35,7 @@ import {
   smazAlbum,
   type ApiAlbum,
 } from "../lib/alba-api";
+import { POLE_HLEDANI } from "../components/ovladani";
 
 const POPIS_ALBA_NAHLEDU =
   "Z těchto fotek se náhodně vybírá obrázek nadcházejících výprav, přidávají je vedoucí. Dvě výpravy po sobě nikdy nedostanou stejný. Dokud tu nejsou aspoň dvě fotky, doplňují se z alb proběhlých výprav.";
@@ -333,7 +334,7 @@ export default function FotkyPage(): JSX.Element {
                   placeholder="Hledat album"
                   autoComplete="off"
                   aria-label="Hledat album"
-                  className="block h-[46px] w-full rounded-xl border border-linka bg-povrch pl-10 pr-3.5 text-sm text-inkoust placeholder:text-ink-3 focus:border-pole"
+                  className={POLE_HLEDANI}
                 />
               </div>
               {prihlasen ? (
@@ -368,7 +369,7 @@ export default function FotkyPage(): JSX.Element {
               placeholder="Hledat album"
               autoComplete="off"
               aria-label="Hledat album"
-              className="block h-11 w-full rounded-xl border border-linka bg-povrch pl-10 pr-3.5 text-base text-inkoust placeholder:text-ink-4 focus:border-pole"
+              className={POLE_HLEDANI}
             />
           </div>
 
@@ -415,12 +416,12 @@ export default function FotkyPage(): JSX.Element {
         </header>
       ) : otevrene !== null ? (
         <header className="mb-5 flex flex-col gap-5 min-[90rem]:mb-8 min-[90rem]:flex-row min-[90rem]:items-end min-[90rem]:justify-between">
-          <HlavickaZpet zpet="/fotky" zpetPopisek="Zpět na přehled alb" titulek="Album" className="min-[90rem]:hidden" />
+          <HlavickaZpet zpet="/fotky" zpetPopisek="Zpět na přehled alb" titulek={otevrene.nazev} nadpisH1={false} className="min-[90rem]:hidden" />
           <div className="flex min-w-0 flex-col gap-5 min-[90rem]:gap-3">
             <ZpetPocitac zpet="/fotky" popisek="Zpět na alba" className="!-mb-2" />
-            <h2 className="font-display text-[22px] font-bold tracking-[-0.3px] text-inkoust min-[90rem]:text-[46px] min-[90rem]:leading-[45px] min-[90rem]:tracking-[-1.4px]">
+            <h1 className="font-display text-[22px] font-bold tracking-[-0.3px] text-inkoust min-[90rem]:text-[46px] min-[90rem]:leading-[45px] min-[90rem]:tracking-[-1.4px]">
               {otevrene.nazev}
-            </h2>
+            </h1>
             <p
               aria-live={vyberFotek !== null ? "polite" : undefined}
               className="text-[13px] text-ink-3 min-[90rem]:text-[15px] min-[90rem]:leading-[23px] min-[90rem]:text-mech"

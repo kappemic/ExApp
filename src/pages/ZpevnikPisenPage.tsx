@@ -99,7 +99,8 @@ export default function ZpevnikPisenPage(): JSX.Element {
         zpet="/zpevnik"
         zpetPopisek="Zpět do zpěvníku"
         onZpet={() => void navigate("/zpevnik")}
-        titulek="Zpěvník"
+        titulek={pisen?.nazev ?? "Píseň"}
+        nadpisH1={false}
         className="min-[90rem]:hidden"
         akce={
           schvaluje && id !== undefined ? (

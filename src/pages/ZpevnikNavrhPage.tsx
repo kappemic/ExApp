@@ -7,14 +7,13 @@ export default function ZpevnikNavrhPage(): JSX.Element {
   const navigate = useNavigate();
 
   return (
-    <main className="mx-auto w-full max-w-xl px-4 pb-8 pt-6 sm:px-6 sm:pt-8 lg:max-w-2xl lg:px-8">
-      <HlavickaZpet zpet="/zpevnik" zpetPopisek="Zpět do zpěvníku" titulek="Návrh písně" varianta="nadpis" />
-      <div className="mt-6">
-        <NavrhPisneForm
-          onZavrit={() => void navigate("/zpevnik")}
-          onHotovo={() => void navigate("/zpevnik/fronta")}
-        />
-      </div>
+    <main className="mx-auto w-full max-w-[46rem] px-5 pb-6 pt-4 sm:px-6 sm:pt-8 min-[90rem]:max-w-none min-[90rem]:px-10 min-[90rem]:pb-14 min-[90rem]:pt-11">
+      <HlavickaZpet zpet="/zpevnik" zpetPopisek="Zpět do zpěvníku" titulek="Návrh písně" className="min-[90rem]:hidden" />
+      <NavrhPisneForm
+        stranka
+        onZavrit={() => void navigate("/zpevnik")}
+        onHotovo={() => void navigate("/zpevnik/fronta")}
+      />
     </main>
   );
 }

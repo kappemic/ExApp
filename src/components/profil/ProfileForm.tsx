@@ -35,6 +35,7 @@ import {
   normalizujTelefon,
   type KodZeme,
 } from "../../shared/telefon";
+import { TLACITKO_PRIMARNI } from "../ovladani";
 
 interface ProfileFormProps {
   pocatecni: ApiUser;
@@ -43,6 +44,8 @@ interface ProfileFormProps {
   variant?: "vychozi" | "radky";
   /** Varianta `radky` ukáže pole hesel jen v záložce Účet a na telefonu. */
   sHeslem?: boolean;
+  /** Telefon: tlačítko Zrušit vedle Uložit (vrátí na přehled údajů). */
+  onZrusit?: () => void;
 }
 
 interface FormHodnoty {
@@ -127,6 +130,7 @@ export default function ProfileForm({
   onUlozeno,
   variant = "vychozi",
   sHeslem = true,
+  onZrusit,
 }: ProfileFormProps): JSX.Element {
   const [form, setForm] = useState<FormHodnoty>(() => zApi(pocatecni));
   const [kodZeme, setKodZeme] = useState<KodZeme>(() => kodZemeZTelefonu(pocatecni.telefon));
@@ -135,6 +139,7 @@ export default function ProfileForm({
   const [uklada, setUklada] = useState<boolean>(false);
   const [souborAvatar, setSouborAvatar] = useState<File | null>(null);
   const [barvaOtevrena, setBarvaOtevrena] = useState(false);
+  const [hesloOtevrene, setHesloOtevrene] = useState(false);
   const [skolySeznam, setSkolySeznam] = useState<string[]>([]);
   const [tridySeznam, setTridySeznam] = useState<string[]>([]);
   const barvaObal = useRef<HTMLDivElement>(null);
@@ -398,6 +403,7 @@ export default function ProfileForm({
       }
       setChyby({});
       setForm((prev) => ({ ...prev, noveHeslo: "", potvrzeniHesla: "", soucasneHeslo: "" }));
+      setHesloOtevrene(false);
       setOznameni({ typ: "uspech", text: "Profil uložen." });
       onUlozeno(hotovo);
     } finally {
@@ -424,6 +430,35 @@ export default function ProfileForm({
   const radky = variant === "radky";
   // Změna e-mailu chce současné heslo i mimo záložku Účet.
   const potrebaHesla = form.email.trim() !== pocatecni.email.trim() || chyby.soucasneHeslo !== undefined;
+  // Varianta `radky` drží nové heslo sbalené, dokud o změnu nikdo nepožádá.
+  const zmenaHeslaVidet =
+    !radky ||
+    hesloOtevrene ||
+    form.noveHeslo.length > 0 ||
+    chyby.noveHeslo !== undefined ||
+    chyby.potvrzeniHesla !== undefined;
+  const soucasneHesloVidet = zmenaHeslaVidet || potrebaHesla;
+
+  function prepniZmenuHesla(): void {
+    if (!zmenaHeslaVidet) {
+      setHesloOtevrene(true);
+      return;
+    }
+    setHesloOtevrene(false);
+    setForm((prev) => ({
+      ...prev,
+      noveHeslo: "",
+      potvrzeniHesla: "",
+      soucasneHeslo: potrebaHesla ? prev.soucasneHeslo : "",
+    }));
+    setChyby((prev) => {
+      const next = { ...prev };
+      delete next.noveHeslo;
+      delete next.potvrzeniHesla;
+      if (!potrebaHesla) delete next.soucasneHeslo;
+      return next;
+    });
+  }
   const vstupTrida = radky
     ? "h-[46px] w-full rounded-[11px] border border-pole bg-povrch px-3.5 text-base text-inkoust placeholder:text-ink-4 focus:border-smrk focus:outline-none focus-visible:ring-2 focus-visible:ring-smrk/25 disabled:opacity-50 min-[90rem]:h-[42px] min-[90rem]:rounded-[10px] min-[90rem]:bg-pole-podklad min-[90rem]:px-3 min-[90rem]:text-[13.5px]"
     : "min-h-[44px] w-full rounded border border-pole bg-white px-3 py-2 text-base text-inkoust placeholder:text-inkoust/40 focus:border-smrk focus:outline-none focus-visible:ring-2 focus-visible:ring-smrk/25 disabled:opacity-50";
@@ -441,7 +476,7 @@ export default function ProfileForm({
       aria-label="Osobní údaje"
       className="mx-auto w-full max-w-2xl text-left lg:mx-0 lg:max-w-none"
     >
-      <div className={radky ? "flex flex-col gap-4 min-[90rem]:grid min-[90rem]:grid-cols-2" : "flex flex-col gap-4"}>
+      <div className="flex flex-col gap-5">
         {radky ? null : (
           <AvatarUpload
             hodnota={form.avatarUrl.trim().length === 0 ? null : form.avatarUrl}
@@ -454,7 +489,8 @@ export default function ProfileForm({
           />
         )}
 
-        <div className={`grid grid-cols-1 gap-4 ${radky ? "min-[90rem]:col-span-2 min-[90rem]:grid-cols-2" : "sm:grid-cols-2"}`}>
+        {/* Dvojice v řádku: jméno a příjmení, e-mail a telefon, Discord a narození, škola a třída. */}
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           {pole(
             "Jméno *",
             "profil-jmeno",
@@ -489,7 +525,6 @@ export default function ProfileForm({
               className={`${vstupTrida} break-words overflow-wrap-anywhere`}
             />,
           )}
-        </div>
 
         {pole(
           "E-mail *",
@@ -511,7 +546,6 @@ export default function ProfileForm({
           />,
         )}
 
-        <div className={`grid grid-cols-1 gap-4 sm:grid-cols-2 ${radky ? "min-[90rem]:col-span-2" : ""}`}>
           {pole(
             "Telefon",
             "profil-telefon",
@@ -549,9 +583,22 @@ export default function ProfileForm({
               className={`${vstupTrida} break-words overflow-wrap-anywhere`}
             />,
           )}
-        </div>
-
-        <div className={`grid grid-cols-1 gap-4 sm:grid-cols-2 ${radky ? "min-[90rem]:col-span-2" : ""}`}>
+          {pole(
+            "Datum narození",
+            "profil-narozeniny",
+            chyby.narozeniny,
+            <DatumVstup
+              id="profil-narozeniny"
+              value={form.narozeniny}
+              disabled={uklada}
+              min="1900-01-01"
+              max={dnesISO()}
+              onChange={(iso) => nastav("narozeniny", iso)}
+              ariaInvalid={chyby.narozeniny !== undefined}
+              ariaDescribedBy={chyby.narozeniny !== undefined ? "profil-narozeniny-chyba" : undefined}
+              className={vstupTrida}
+            />,
+          )}
           {pole(
             "Škola",
             "profil-skola",
@@ -670,24 +717,51 @@ export default function ProfileForm({
         </div>
         )}
 
-        {pole(
-          "Datum narození",
-          "profil-narozeniny",
-          chyby.narozeniny,
-          <DatumVstup
-            id="profil-narozeniny"
-            value={form.narozeniny}
-            disabled={uklada}
-            min="1900-01-01"
-            max={dnesISO()}
-            onChange={(iso) => nastav("narozeniny", iso)}
-            ariaInvalid={chyby.narozeniny !== undefined}
-            ariaDescribedBy={chyby.narozeniny !== undefined ? "profil-narozeniny-chyba" : undefined}
-            className={vstupTrida}
-          />,
-        )}
-
-        <div className={radky && !sHeslem && !potrebaHesla ? "hidden" : `flex flex-col gap-1.5 ${radky ? "min-[90rem]:col-span-2" : ""}`}>
+        <fieldset
+          className={
+            radky && !sHeslem && !potrebaHesla
+              ? "hidden"
+              : radky
+                ? "m-0 flex min-w-0 flex-col gap-4 rounded-2xl border border-linka p-4 min-[90rem]:p-5"
+                : "m-0 flex min-w-0 flex-col gap-4 border-0 p-0"
+          }
+        >
+          <legend className="sr-only">Heslo</legend>
+          {radky ? (
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-inkoust">Heslo</p>
+                <p className="mt-0.5 text-xs text-ink-3">
+                  {zmenaHeslaVidet
+                    ? "Nové heslo potvrď současným."
+                    : potrebaHesla
+                      ? "Změna e-mailu chce současné heslo."
+                      : "Heslo zůstane, jak je."}
+                </p>
+              </div>
+              {sHeslem ? (
+                <button
+                  type="button"
+                  onClick={prepniZmenuHesla}
+                  disabled={uklada}
+                  aria-expanded={zmenaHeslaVidet}
+                  aria-controls="profil-zmena-hesla"
+                  className="nahled-press inline-flex min-h-[44px] shrink-0 items-center rounded-xl border border-linka bg-povrch px-3.5 text-[13px] font-semibold text-smrk focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-smrk disabled:opacity-50 min-[90rem]:min-h-9"
+                >
+                  {zmenaHeslaVidet ? "Nechat heslo" : "Změnit heslo"}
+                </button>
+              ) : null}
+            </div>
+          ) : null}
+          <div
+            id="profil-zmena-hesla"
+            className={
+              soucasneHesloVidet
+                ? `grid grid-cols-1 gap-4 ${zmenaHeslaVidet ? "sm:grid-cols-3" : "sm:grid-cols-2"}`
+                : "hidden"
+            }
+          >
+          <div className="flex flex-col gap-1.5">
           {pole(
             "Současné heslo",
             "profil-soucasne-heslo",
@@ -710,14 +784,12 @@ export default function ProfileForm({
               className={vstupTrida}
             />,
           )}
-          <p id="profil-soucasne-heslo-napoveda" className="text-[11.5px] text-ink-3">
+          <p id="profil-soucasne-heslo-napoveda" className={radky ? "sr-only" : "text-[11.5px] text-ink-3"}>
             Vyplň jen při změně e-mailu nebo hesla.
           </p>
-        </div>
+          </div>
 
-        <fieldset className={radky && !sHeslem ? "hidden" : `m-0 min-w-0 border-0 p-0 ${radky ? "min-[90rem]:col-span-2" : ""}`}>
-          <legend className="sr-only">Nové heslo (prázdné = neměnit)</legend>
-          <div className={`grid grid-cols-1 gap-4 sm:grid-cols-2 ${radky ? "min-[90rem]:col-span-2" : ""}`}>
+          <div className={zmenaHeslaVidet ? "contents" : "hidden"}>
             {pole(
               "Nové heslo",
               "profil-heslo",
@@ -753,9 +825,10 @@ export default function ProfileForm({
               />,
             )}
           </div>
+          </div>
         </fieldset>
 
-        <div aria-live="polite" className={radky ? "empty:hidden min-[90rem]:col-span-2" : "min-h-[1.5rem]"}>
+        <div aria-live="polite" className={radky ? "empty:hidden" : "min-h-[1.5rem]"}>
           {oznameni !== null && (
             <p
               role={oznameni.typ === "chyba" ? "alert" : "status"}
@@ -776,28 +849,41 @@ export default function ProfileForm({
       <div
         className={
           radky
-            ? "sticky bottom-0 z-10 mt-5 bg-papir/95 py-3 backdrop-blur min-[90rem]:static min-[90rem]:bg-transparent min-[90rem]:py-0"
+            ? // Na telefonu nad spodní lištou (76 px + safe area), na počítači v toku.
+              "sticky bottom-0 z-10 -mx-1 mt-5 border-t border-linka bg-papir/95 px-1 py-3 backdrop-blur max-[90rem]:bottom-[calc(76px+env(safe-area-inset-bottom,0px))] min-[90rem]:static min-[90rem]:mx-0 min-[90rem]:border-0 min-[90rem]:bg-transparent min-[90rem]:px-0 min-[90rem]:py-0"
             : "sticky bottom-0 z-10 -mx-1 mt-2 border-t border-linka bg-papir/95 px-1 py-3 backdrop-blur"
         }
-        style={{ paddingBottom: "calc(0.75rem + env(safe-area-inset-bottom, 0px))" }}
+        style={radky ? undefined : { paddingBottom: "calc(0.75rem + env(safe-area-inset-bottom, 0px))" }}
       >
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <p className="text-xs text-ink-3" aria-live="polite">
             {maZmeny ? "Máš neuložené změny." : radky ? posledniZmena(pocatecni.updatedAt) : "Žádné změny."}
           </p>
+          <div className="flex gap-2 sm:contents">
+          {onZrusit !== undefined ? (
+            <button
+              type="button"
+              onClick={onZrusit}
+              disabled={uklada}
+              className="nahled-press inline-flex h-12 flex-1 items-center justify-center rounded-xl border border-linka bg-povrch px-4 text-sm font-semibold text-inkoust disabled:opacity-50 sm:ml-auto sm:flex-none min-[90rem]:hidden"
+            >
+              Zrušit
+            </button>
+          ) : null}
           <button
             type="submit"
             disabled={uklada || !maZmeny}
             aria-busy={uklada}
             className={
               radky
-                ? "nahled-press inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-smrk px-[18px] text-sm font-semibold text-povrch disabled:opacity-50 sm:w-auto min-[90rem]:h-[46px]"
+                ? `${TLACITKO_PRIMARNI} flex-[2] sm:flex-none`
                 : "nahled-press nahled-prejeti min-h-[44px] min-w-[44px] touch-manipulation rounded border border-linka bg-papir px-6 py-2.5 text-base font-bold text-inkoust select-none disabled:opacity-50 focus:border-smrk focus:outline-none focus-visible:ring-2 focus-visible:ring-smrk/25"
             }
           >
             {radky ? <Ikona nazev="check" className="hidden size-4 min-[90rem]:block" /> : null}
             {uklada ? "Ukládám…" : "Uložit změny"}
           </button>
+          </div>
         </div>
       </div>
     </form>

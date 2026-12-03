@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type JSX } from "react";
+import { TLACITKO_PRIMARNI, POLE_HLEDANI, tridaCipu } from "../components/ovladani";
 import Ikona from "../components/Ikona";
 import { getZebricek } from "../lib/zebricky-api";
 import { Link } from "react-router-dom";
@@ -114,7 +115,7 @@ export default function AdminClenovePage(): JSX.Element {
   }, []);
 
   return (
-    <main className="mx-auto w-full max-w-lg px-5 pb-6 pt-4 sm:max-w-[46rem] sm:px-6 sm:pt-8 min-[90rem]:max-w-none min-[90rem]:px-10 min-[90rem]:pb-14 min-[90rem]:pt-11">
+    <main className="mx-auto w-full max-w-[46rem] px-5 pb-6 pt-4 sm:px-6 sm:pt-8 min-[90rem]:max-w-none min-[90rem]:px-10 min-[90rem]:pb-14 min-[90rem]:pt-11">
       <header className="flex flex-col gap-5 min-[90rem]:gap-8">
         <div className="flex items-center justify-between gap-3 min-[90rem]:items-end">
           <div className="flex flex-col gap-0.5">
@@ -139,13 +140,13 @@ export default function AdminClenovePage(): JSX.Element {
               value={hledani}
               onChange={(e) => setHledani(e.target.value)}
               placeholder="Hledat člena"
-              className="h-11 w-full rounded-xl border border-linka bg-povrch pl-10 pr-3.5 text-base text-inkoust placeholder:text-ink-4 min-[90rem]:placeholder:text-ink-3 focus:border-pole min-[90rem]:h-[46px] min-[90rem]:text-sm min-[90rem]:placeholder:text-ink-3"
+              className={POLE_HLEDANI}
             />
           </div>
             {isAdmin ? (
               <Link
                 to="/admin/kody"
-                className="nahled-press inline-flex h-11 items-center gap-1.5 rounded-xl bg-smrk px-3.5 text-[13.5px] font-semibold text-papir hover:opacity-90 min-[90rem]:h-[46px] min-[90rem]:gap-2 min-[90rem]:px-[18px] min-[90rem]:text-sm"
+                className={TLACITKO_PRIMARNI}
               >
                 <Ikona nazev="user-plus" className="size-4" />
                 Pozvat
@@ -166,7 +167,7 @@ export default function AdminClenovePage(): JSX.Element {
               value={hledani}
               onChange={(e) => setHledani(e.target.value)}
               placeholder="Hledat člena"
-              className="h-11 w-full rounded-xl border border-linka bg-povrch pl-10 pr-3.5 text-base text-inkoust placeholder:text-ink-4 min-[90rem]:placeholder:text-ink-3 focus:border-pole min-[90rem]:h-[46px] min-[90rem]:text-sm min-[90rem]:placeholder:text-ink-3"
+              className={POLE_HLEDANI}
             />
           </div>
         <div className="flex items-center justify-between gap-3 min-[90rem]:border-b min-[90rem]:border-linka min-[90rem]:pb-4">
@@ -181,11 +182,7 @@ export default function AdminClenovePage(): JSX.Element {
                   id={`clenove-chip-${chip.id}`}
                   aria-selected={aktivni}
                   onClick={() => setAktivniTab(chip.id)}
-                  className={`${chip.jenPocitac === true ? "hidden min-[90rem]:inline-flex" : "inline-flex"} h-8 items-center rounded-full border px-3 text-[13px] transition-colors min-[90rem]:h-auto min-[90rem]:px-3.5 min-[90rem]:py-2 ${
-                    aktivni
-                      ? "border-transparent bg-smrk font-semibold text-povrch min-[90rem]:bg-inkoust"
-                      : "border-linka bg-povrch font-medium text-mech hover:bg-povrch-2 min-[90rem]:bg-transparent"
-                  }`}
+                  className={`${tridaCipu(aktivni)} ${chip.jenPocitac === true ? "max-[90rem]:hidden" : ""}`}
                 >
                   {chip.siroky !== undefined ? (
                     <>

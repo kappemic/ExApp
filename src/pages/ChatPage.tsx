@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type JSX } from "react";
+import { TLACITKO_PRIMARNI, tridaCipu } from "../components/ovladani";
 import Ikona from "../components/Ikona";
 import { useSearchParams } from "react-router-dom";
 import ConfirmDialog from "../components/kalendar/ConfirmDialog";
@@ -527,7 +528,7 @@ export default function ChatPage(): JSX.Element {
                 void nactiSkupiny();
               }}
               aria-label="Oprávnění skupin"
-              className="nahled-press inline-flex size-11 items-center justify-center gap-2 rounded-xl border border-linka bg-povrch text-sm font-semibold text-inkoust hover:bg-povrch-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-smrk min-[90rem]:h-[46px] min-[90rem]:w-auto min-[90rem]:px-[18px]"
+              className="nahled-press inline-flex size-[46px] items-center justify-center gap-2 rounded-xl border border-linka bg-povrch text-sm font-semibold text-inkoust hover:bg-povrch-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-smrk min-[90rem]:w-auto min-[90rem]:px-[18px]"
             >
               <Ikona nazev="lock" className="size-[18px] min-[90rem]:size-4" />
               <span className="hidden min-[90rem]:inline">Oprávnění</span>
@@ -539,7 +540,7 @@ export default function ChatPage(): JSX.Element {
               setChybaSkupiny(null);
               setNovyChat(true);
             }}
-            className="nahled-press inline-flex h-11 shrink-0 items-center gap-1.5 rounded-xl bg-smrk px-3.5 text-[13.5px] font-semibold text-papir hover:opacity-90 min-[90rem]:h-[46px] min-[90rem]:gap-2 min-[90rem]:px-[18px] min-[90rem]:text-sm"
+            className={TLACITKO_PRIMARNI}
           >
             <Ikona nazev="square-pen" className="size-4 min-[90rem]:hidden" />
             <Ikona nazev="pen-line" className="hidden size-4 min-[90rem]:block" />
@@ -555,11 +556,7 @@ export default function ChatPage(): JSX.Element {
                 type="button"
                 aria-pressed={segment === polozka.id}
                 onClick={() => setSegment(polozka.id)}
-                className={`nahled-press inline-flex items-center rounded-full border px-3.5 py-2 text-[13px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-smrk ${
-                  segment === polozka.id
-                    ? "border-transparent bg-inkoust font-semibold text-povrch"
-                    : "border-linka font-medium text-mech hover:bg-povrch-2"
-                }`}
+                className={tridaCipu(segment === polozka.id)}
               >
                 {polozka.nazev}
               </button>

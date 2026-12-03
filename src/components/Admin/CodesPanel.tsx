@@ -14,6 +14,7 @@ import Ikona from "../Ikona";
 import VyberPole from "../VyberPole";
 import { POPISEK_POLE } from "../formular-tridy";
 import { IkonaKlic } from "../SeznamIkony";
+import { TLACITKO_PRIMARNI } from "../ovladani";
 
 function formatZbyva(ms: number): string {
   if (ms <= 0) return "0 s";
@@ -233,7 +234,7 @@ export default function CodesPanel(): JSX.Element {
             <button
               type="submit"
               disabled={generuji}
-              className="nahled-press inline-flex h-11 flex-1 items-center justify-center gap-1.5 rounded-xl bg-smrk px-[18px] text-sm font-semibold text-povrch disabled:opacity-60 min-[90rem]:h-[46px] min-[90rem]:flex-none min-[90rem]:gap-2"
+              className={`${TLACITKO_PRIMARNI} flex-1 min-[90rem]:flex-none`}
             >
               <Ikona nazev="key-round" className="size-4" />
               {generuji ? "Vytvářím…" : "Vytvořit kód"}

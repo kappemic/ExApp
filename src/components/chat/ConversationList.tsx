@@ -1,4 +1,5 @@
 import Ikona from "../Ikona";
+import { POLE_HLEDANI, tridaCipu } from "../ovladani";
 import {
   useCallback,
   useEffect,
@@ -648,8 +649,8 @@ export default function ConversationList({
   return (
     <div className="min-w-0 space-y-[18px] min-[90rem]:space-y-0">
       <div className="relative min-[90rem]:mx-4 min-[90rem]:mb-3.5">
-        <span aria-hidden="true" className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-3 min-[90rem]:left-[11px]">
-          <Ikona nazev="search" className="size-4 min-[90rem]:size-[15px]" />
+        <span aria-hidden="true" className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-3">
+          <Ikona nazev="search" className="size-4 min-[90rem]:size-[17px]" />
         </span>
         <input
           type="search"
@@ -658,7 +659,7 @@ export default function ConversationList({
           aria-label="Hledat v konverzacích"
           placeholder="Hledat v konverzacích"
           autoComplete="off"
-          className="h-11 w-full rounded-xl border border-linka bg-povrch pl-10 pr-3.5 text-base text-inkoust outline-none placeholder:text-ink-4 focus:border-pole focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-smrk min-[90rem]:h-[38px] min-[90rem]:rounded-[10px] min-[90rem]:border-transparent min-[90rem]:bg-povrch-2 min-[90rem]:pl-[34px] min-[90rem]:text-[12.5px] min-[90rem]:placeholder:text-ink-3"
+          className={POLE_HLEDANI}
         />
       </div>
       <div role="tablist" aria-label="Druh konverzací" className="-mx-1 -mt-1 mb-[14px] flex gap-2 overflow-x-auto p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden min-[90rem]:hidden">
@@ -673,11 +674,7 @@ export default function ConversationList({
               aria-selected={vybrana}
               aria-controls={panelId}
               onClick={() => onSegment(polozka.id)}
-              className={`bez-prejeti inline-flex h-8 shrink-0 whitespace-nowrap touch-manipulation items-center justify-center gap-1.5 rounded-full border px-[11px] text-[13px] select-none transition-colors motion-reduce:transition-none min-[90rem]:h-auto min-[90rem]:rounded-lg min-[90rem]:border-0 min-[90rem]:px-2.5 min-[90rem]:py-1.5 min-[90rem]:text-xs ${
-                vybrana
-                  ? "border-transparent bg-smrk font-semibold text-povrch min-[90rem]:bg-povrch-2 min-[90rem]:text-inkoust"
-                  : "border-linka bg-povrch font-medium text-mech hover:bg-povrch-2 min-[90rem]:bg-transparent min-[90rem]:text-ink-3"
-              }`}
+              className={tridaCipu(vybrana)}
             >
               <span>{polozka.nazev}</span>
             </button>

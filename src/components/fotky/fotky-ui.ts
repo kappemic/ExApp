@@ -1,3 +1,4 @@
+import { tridaCipu } from "../ovladani";
 /**
  * Shared class fragments for Fotky flows (emil-design-eng).
  * Transitions: transform + opacity only; ~160ms ease-out; fine-pointer hover gated.
@@ -37,12 +38,9 @@ export const fotkyTlacitkoSmazat = `${fotkyTlacitkoZaklad} ${fotkyHoverOpacity} 
 export const fotkyTlacitkoOdebrat = `${fotkyTlacitkoZaklad} ${fotkyHoverOpacity} gap-1.5 rounded-xl border border-transparent bg-[#fbede7] px-3.5 text-sm font-semibold text-akcent disabled:opacity-60`;
 
 /** Filter chips on /fotky (pen: selected = brand fill). */
-export const fotkyChipZaklad =
-  "inline-flex min-h-8 items-center rounded-full border px-3 text-sm font-medium";
+export const fotkyChipVybrany = tridaCipu(true);
 
-export const fotkyChipVybrany = `${fotkyChipZaklad} border-transparent bg-smrk font-semibold text-povrch min-[90rem]:bg-inkoust`;
-
-export const fotkyChipNeaktivni = `${fotkyChipZaklad} border-linka bg-povrch font-medium text-mech min-[90rem]:bg-transparent`;
+export const fotkyChipNeaktivni = tridaCipu(false);
 
 /** Collapsed disclosure trigger — compact width, not full bar */
 export const fotkyDisclosureSpoustec = `bez-prejeti inline-flex min-h-[44px] min-w-[44px] w-auto max-w-full touch-manipulation select-none items-center justify-center gap-2 rounded-xl border border-pole bg-povrch px-3 text-sm font-semibold text-inkoust transition-colors ${fotkyHoverBgSmrk} ${FOTKY_FOCUS}`;

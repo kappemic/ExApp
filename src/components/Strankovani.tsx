@@ -35,8 +35,8 @@ export default function Strankovani({
             aria-label={`Stránka ${polozka}`}
             className={`bez-prejeti inline-flex size-11 items-center justify-center rounded-xl border text-sm font-semibold min-[90rem]:size-7 min-[90rem]:rounded-lg min-[90rem]:text-xs [touch-action:manipulation] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-smrk ${
               polozka === cislo
-                ? "border-inkoust bg-inkoust text-papir"
-                : "border-linka bg-transparent text-mech [@media(hover:hover)_and_(pointer:fine)]:hover:bg-mlha/60"
+                ? "border-transparent bg-smrk text-papir"
+                : "border-linka bg-povrch text-mech [@media(hover:hover)_and_(pointer:fine)]:hover:bg-povrch-2"
             }`}
           >
             {polozka}

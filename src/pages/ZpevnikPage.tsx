@@ -11,6 +11,7 @@ import { nactiKnihu, stahniKnihu } from "../lib/zpevnik-api";
 import { ctiNedavne, stavNahodne, vyberNahodnou, zapisNedavnou } from "../lib/zpevnik-nahodna";
 import { obsahujeHledani, seradPisne, type ApiZpevnikPisen } from "../shared/zpevnik";
 import { useNabeh } from "../lib/pohyb";
+import { TLACITKO_PRIMARNI } from "../components/ovladani";
 
 /** Client slice of the book already loaded. The API has no paging. */
 const VELIKOST_STRANKY = 20;
@@ -76,7 +77,7 @@ export default function ZpevnikPage(): JSX.Element {
 
   return (
     <main className="mx-auto w-full max-w-[46rem] px-5 pb-6 pt-4 sm:px-6 sm:pt-8 min-[90rem]:max-w-none min-[90rem]:px-10 min-[90rem]:pb-14 min-[90rem]:pt-11">
-      <header className="flex items-center justify-between gap-3 min-[90rem]:items-end">
+      <header className="flex items-center justify-between gap-3 min-[90rem]:items-start">
         <div className="flex flex-col gap-0.5">
           <h1 className="font-display text-[28px] font-bold tracking-[-0.6px] text-inkoust min-[90rem]:text-[46px] min-[90rem]:leading-[45px] min-[90rem]:tracking-[-1.4px]">
             Zpěvník
@@ -103,7 +104,7 @@ export default function ZpevnikPage(): JSX.Element {
           <button
             type="button"
             onClick={() => setNavrhOtevren(true)}
-            className="nahled-press inline-flex h-11 shrink-0 items-center gap-1.5 rounded-xl bg-smrk px-3.5 text-[13.5px] font-semibold text-papir hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-smrk min-[90rem]:h-[46px] min-[90rem]:gap-2 min-[90rem]:px-[18px] min-[90rem]:text-sm"
+            className={TLACITKO_PRIMARNI}
           >
             <Ikona nazev="plus" className="size-4" />
             <span className="min-[90rem]:hidden">Přidat</span>

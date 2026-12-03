@@ -827,7 +827,7 @@ export default function VypravyNahledPage({ druh }: { druh?: DruhVyprav } = {}):
 
   return (
     <>
-      <main className="mx-auto w-full min-w-0 max-w-[46rem] px-5 pb-6 pt-4 sm:px-6 sm:pt-8 lg:max-w-full lg:px-8 min-[90rem]:px-10 min-[90rem]:pb-14 min-[90rem]:pt-10">
+      <main className="mx-auto w-full min-w-0 max-w-[46rem] px-5 pb-6 pt-4 sm:px-6 sm:pt-8 lg:max-w-full lg:px-8 min-[90rem]:px-10 min-[90rem]:pb-14 min-[90rem]:pt-11">
             <NahledHlavicka
               zobrazeni={zobrazeni}
               onZobrazeni={zmenZobrazeni}

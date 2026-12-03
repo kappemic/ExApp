@@ -5,6 +5,24 @@ import { TLACITKO_V_POLI } from "./formular-tridy";
 import VyskakovaciPanel from "./VyskakovaciPanel";
 import { mesicMrizkaSKontextem, nazevMesice } from "../lib/kalendar";
 import { evropskeNaIso, isoNaEvropske, jeIsoDatum, maskaEvropskehoData } from "../lib/evropske-datum";
+import { LET_NA_STRANCE, mesicMimoRozsah, nazevMesiceKratce, rokMimoRozsah, strankaLet } from "../lib/datum-vyber";
+
+/** Dny, nebo výběr měsíce a roku po kliknutí na „Prosinec 2026“. */
+type Rezim = "dny" | "mesice" | "roky";
+
+const MESICE = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] as const;
+
+const SIPKA =
+  "flex size-10 items-center justify-center rounded-lg text-inkoust hover:bg-povrch-2 disabled:opacity-30 min-[90rem]:size-7";
+
+/** Buňka v mřížce měsíců a roků: vybraná, dnešní, nebo běžná. */
+function tridaVolby(vybrano: boolean, aktualni: boolean): string {
+  const zaklad =
+    "flex h-11 items-center justify-center rounded-xl text-[13px] transition-colors motion-reduce:transition-none disabled:cursor-not-allowed disabled:opacity-30 min-[90rem]:h-9";
+  if (vybrano) return `${zaklad} bg-smrk font-bold text-papir`;
+  if (aktualni) return `${zaklad} bg-mlha font-bold text-smrk`;
+  return `${zaklad} font-medium text-inkoust hover:bg-povrch-2`;
+}
 
 export interface DatumVstupProps {
   id: string;
@@ -58,6 +76,7 @@ export default function DatumVstup({
   const [text, setText] = useState<string>(() => isoNaEvropske(value));
   const [otevreno, setOtevreno] = useState(false);
   const [pohled, setPohled] = useState(() => mesicZIso(value));
+  const [rezim, setRezim] = useState<Rezim>("dny");
   const kotvaRef = useRef<HTMLDivElement>(null);
   const fokusRef = useRef(false);
   const panelId = useId();
@@ -81,8 +100,29 @@ export default function DatumVstup({
 
   function otevri(): void {
     setPohled(mesicZIso(value.length > 0 ? value : dnes));
+    setRezim("dny");
     setOtevreno(true);
   }
+
+  const vybrany = jeIsoDatum(value) ? mesicZIso(value) : null;
+  const dnesni = mesicZIso(dnes);
+  const roky = strankaLet(pohled.rok);
+  const prvniRok = roky[0] ?? pohled.rok;
+  const posledniRok = roky[roky.length - 1] ?? pohled.rok;
+
+  /** Šipky: v dnech po měsíci, v měsících po roce, v rocích po stránce. */
+  function posun(smer: -1 | 1): void {
+    if (rezim === "dny") setPohled((stav) => posunMesic(stav.rok, stav.mesic, smer));
+    else if (rezim === "mesice") setPohled((stav) => ({ ...stav, rok: stav.rok + smer }));
+    else setPohled((stav) => ({ ...stav, rok: stav.rok + smer * LET_NA_STRANCE }));
+  }
+
+  const popisSipky =
+    rezim === "dny"
+      ? { zpet: "Předchozí měsíc", dal: "Další měsíc" }
+      : rezim === "mesice"
+        ? { zpet: "Předchozí rok", dal: "Další rok" }
+        : { zpet: "Předchozí roky", dal: "Další roky" };
 
   function mimoRozsah(den: string): boolean {
     if (min !== undefined && min.length > 0 && den < min) return true;
@@ -139,22 +179,84 @@ export default function DatumVstup({
           <div className="flex items-center justify-between gap-2">
             <button
               type="button"
-              aria-label="Předchozí měsíc"
-              onClick={() => setPohled((stav) => posunMesic(stav.rok, stav.mesic, -1))}
-              className="flex size-10 items-center justify-center rounded-lg text-inkoust hover:bg-povrch-2 min-[90rem]:size-7"
+              aria-label={popisSipky.zpet}
+              disabled={rezim === "roky" && rokMimoRozsah(prvniRok - 1, min, undefined)}
+              onClick={() => posun(-1)}
+              className={SIPKA}
             >
               <Ikona nazev="chevron-left" className="size-4" />
             </button>
-            <p className="text-[15px] font-bold first-letter:uppercase">{nazevMesice(pohled.rok, pohled.mesic)}</p>
+            {rezim === "roky" ? (
+              <p className="text-[15px] font-bold" aria-live="polite">
+                {prvniRok}–{posledniRok}
+              </p>
+            ) : (
+              <button
+                type="button"
+                aria-label={rezim === "dny" ? "Vybrat měsíc a rok" : "Vybrat rok"}
+                aria-live="polite"
+                onClick={() => setRezim(rezim === "dny" ? "mesice" : "roky")}
+                className="nahled-press -my-1 inline-flex min-h-10 items-center gap-1 rounded-lg px-2 text-[15px] font-bold text-inkoust hover:bg-povrch-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-smrk min-[90rem]:min-h-8"
+              >
+                <span className="first-letter:uppercase">
+                  {rezim === "dny" ? nazevMesice(pohled.rok, pohled.mesic) : pohled.rok}
+                </span>
+                <Ikona nazev="chevron-down" className="size-3.5 text-ink-3" />
+              </button>
+            )}
             <button
               type="button"
-              aria-label="Další měsíc"
-              onClick={() => setPohled((stav) => posunMesic(stav.rok, stav.mesic, 1))}
-              className="flex size-10 items-center justify-center rounded-lg text-inkoust hover:bg-povrch-2 min-[90rem]:size-7"
+              aria-label={popisSipky.dal}
+              disabled={rezim === "roky" && rokMimoRozsah(posledniRok + 1, undefined, max)}
+              onClick={() => posun(1)}
+              className={SIPKA}
             >
               <Ikona nazev="chevron-right" className="size-4" />
             </button>
           </div>
+          {rezim === "mesice" ? (
+            <div role="group" aria-label={`Měsíce roku ${String(pohled.rok)}`} className="grid grid-cols-3 gap-1.5">
+              {MESICE.map((mesic) => (
+                <button
+                  key={mesic}
+                  type="button"
+                  disabled={mesicMimoRozsah(pohled.rok, mesic, min, max)}
+                  aria-pressed={vybrany?.rok === pohled.rok && vybrany.mesic === mesic}
+                  onClick={() => {
+                    setPohled((stav) => ({ ...stav, mesic }));
+                    setRezim("dny");
+                  }}
+                  className={tridaVolby(
+                    vybrany?.rok === pohled.rok && vybrany.mesic === mesic,
+                    dnesni.rok === pohled.rok && dnesni.mesic === mesic,
+                  )}
+                >
+                  {nazevMesiceKratce(mesic)}
+                </button>
+              ))}
+            </div>
+          ) : null}
+          {rezim === "roky" ? (
+            <div role="group" aria-label="Roky" className="grid grid-cols-3 gap-1.5">
+              {roky.map((rok) => (
+                <button
+                  key={rok}
+                  type="button"
+                  disabled={rokMimoRozsah(rok, min, max)}
+                  aria-pressed={vybrany?.rok === rok}
+                  onClick={() => {
+                    setPohled((stav) => ({ ...stav, rok }));
+                    setRezim("mesice");
+                  }}
+                  className={tridaVolby(vybrany?.rok === rok, dnesni.rok === rok)}
+                >
+                  {rok}
+                </button>
+              ))}
+            </div>
+          ) : null}
+          {rezim === "dny" ? (
+          <>
           <div aria-hidden="true" className="grid grid-cols-7 gap-0.5 text-center">
             {DNY_V_TYDNU.map((den) => (
               <span key={den} className="text-[10px] font-bold uppercase tracking-[0.6px] text-ink-3">{den}</span>
@@ -194,6 +296,8 @@ export default function DatumVstup({
               );
             })}
           </div>
+          </>
+          ) : null}
           <div className="flex items-center justify-between px-0.5">
             <button
               type="button"

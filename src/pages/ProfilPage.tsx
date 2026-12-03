@@ -4,7 +4,6 @@ import {
   useRef,
   useState,
   type JSX,
-  type KeyboardEvent,
   type ReactNode,
 } from "react";
 import StatistikyPlocha from "../components/statistiky/StatistikyPlocha";
@@ -13,7 +12,7 @@ import { ROLE_LIST, type Role } from "../config/roles";
 import { useAuth } from "../hooks/useAuth";
 import { nahratAvatar, useProfile } from "../hooks/useProfile";
 import ProfileForm from "../components/profil/ProfileForm";
-import { DlazdiceStatu, IdentitaProfilu, KARTA_UDAJU, ProfilovaKarta, RadekUdaje, ZALOZKY_DRAHA, tridaZalozky } from "../components/ProfilKusy";
+import { DlazdiceStatu, IdentitaProfilu, KARTA_UDAJU, ProfilovaKarta, RadekUdaje } from "../components/ProfilKusy";
 import Prepinac from "../components/Prepinac";
 import { maAktivniOdber, vypniOznameni, zapniOznameni } from "../lib/push-odber";
 import { useSearchParams } from "react-router-dom";
@@ -29,17 +28,11 @@ import {
   prelozStravaDuvod,
   presmerujNaStravuAutorizaci,
 } from "../lib/strava-api";
-import { useNabeh } from "../lib/pohyb";
 import { nactiCleny } from "../lib/admin-clenove";
+import { TLACITKO_PRIMARNI } from "../components/ovladani";
 
-type ProfilTab = "oznameni" | "osobni" | "statistiky";
-
-/** Záložky na počítači podle ExApp.pen. Telefon je nemá, Statistiky jsou ve Více. */
-const TABY: Array<{ id: ProfilTab; popisek: string }> = [
-  { id: "oznameni", popisek: "Oznámení" },
-  { id: "osobni", popisek: "Účet" },
-  { id: "statistiky", popisek: "Statistiky" },
-];
+/** Profil je jedna stránka bez záložek. Statistiky mají vlastní adresu (`?tab=statistiky`) v menu. */
+type ProfilPohled = "profil" | "statistiky";
 
 /**
  * Tab Osobní údaje (Step 4): formulář předvyplněný z GET /api/me.
@@ -248,7 +241,15 @@ function OsobniPanel({
   const [prepsany, setPrepsany] = useState<ApiUser | null>(null);
   const [souhrn, setSouhrn] = useState<ProfilSouhrn>({ vypravy: 0, km: 0, fotek: 0 });
   const [plochaSheet, setPlochaSheet] = useState(false);
+  const [ulozeno, setUlozeno] = useState(false);
   const zobrazeny: ApiUser | null = prepsany ?? profil;
+
+  // Po uložení se formulář zavře, potvrzení zůstane chvíli nad údaji.
+  useEffect(() => {
+    if (!ulozeno) return;
+    const casovac = window.setTimeout(() => setUlozeno(false), 4000);
+    return () => window.clearTimeout(casovac);
+  }, [ulozeno]);
 
   useEffect(() => {
     let zije = true;
@@ -320,6 +321,8 @@ function OsobniPanel({
           stitek={roleRadek}
         />
 
+        {upravuje ? null : (
+        <>
         <div className="grid grid-cols-3 gap-2">
           <DlazdiceStatu popisek="Výprav" hodnota={String(souhrn.vypravy)} />
           <DlazdiceStatu popisek="Kilometrů" hodnota={kmCislo(souhrn.km)} />
@@ -331,7 +334,7 @@ function OsobniPanel({
           <p className="text-[13px] leading-[18px] text-mech">Otevře se na celou obrazovku a historie jde i bez sítě.</p>
           <button
             type="button"
-            className="nahled-press h-11 w-full rounded-xl bg-smrk px-4 text-sm font-semibold text-povrch"
+            className={`${TLACITKO_PRIMARNI} w-full`}
             onClick={() => setPlochaSheet(true)}
           >
             Nainstalovat aplikaci
@@ -340,15 +343,38 @@ function OsobniPanel({
 
         <OznameniKarta />
         {strava}
+        </>
+        )}
       </div>
 
       <section
         aria-labelledby="profil-udaje"
         className="min-[90rem]:rounded-2xl min-[90rem]:border min-[90rem]:border-linka min-[90rem]:bg-povrch min-[90rem]:p-5 min-[90rem]:shadow-denik"
       >
-        <h3 id="profil-udaje" className="sr-only font-display text-[17px] font-bold tracking-[-0.3px] text-inkoust min-[90rem]:not-sr-only min-[90rem]:mb-4 min-[90rem]:block">
-          Osobní údaje
-        </h3>
+        <div className="mb-2.5 flex items-center justify-between gap-3 min-[90rem]:mb-5">
+          <h3
+            id="profil-udaje"
+            className="font-display text-base font-bold text-inkoust min-[90rem]:text-[17px] min-[90rem]:tracking-[-0.3px]"
+          >
+            {upravuje ? <span className="min-[90rem]:hidden">Úprava údajů</span> : null}
+            <span className={upravuje ? "hidden min-[90rem]:inline" : ""}>Osobní údaje</span>
+          </h3>
+          {upravuje ? null : (
+            <button
+              type="button"
+              onClick={() => onUpravuje(true)}
+              className="nahled-press -my-2 inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-3 text-sm font-semibold text-smrk focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-smrk min-[90rem]:hidden"
+            >
+              <Ikona nazev="pencil" className="size-4" />
+              Upravit
+            </button>
+          )}
+        </div>
+        {ulozeno && !upravuje ? (
+          <p role="status" className="mb-2.5 rounded-[10px] bg-mlha px-3 py-2 text-[13px] font-semibold text-smrk min-[90rem]:hidden">
+            Profil uložen.
+          </p>
+        ) : null}
         <div className={upravuje ? "hidden" : "min-[90rem]:hidden"}>
           <ul className={KARTA_UDAJU}>
             <RadekUdaje popisek="E-mail" hodnota={zobrazeny.email} />
@@ -366,17 +392,21 @@ function OsobniPanel({
             variant="radky"
             sHeslem={upravuje || sHeslem}
             pocatecni={zobrazeny}
+            onZrusit={() => onUpravuje(false)}
             onUlozeno={(novy: ApiUser) => {
               setPrepsany(novy);
+              if (upravuje) setUlozeno(true);
               onUpravuje(false);
             }}
           />
         </div>
       </section>
 
-      <div className="min-[90rem]:hidden">
-        <Odhlaseni />
-      </div>
+      {upravuje ? null : (
+        <div className="min-[90rem]:hidden">
+          <Odhlaseni />
+        </div>
+      )}
       <PridatNaPlochuSheet otevreno={plochaSheet} onZavrit={() => setPlochaSheet(false)} />
     </div>
   );
@@ -574,16 +604,15 @@ function StravaKarta({ navrat }: { navrat: StravaUpozorneni | null }): JSX.Eleme
   );
 }
 
-/** Záložka z URL. Staré hodnoty (strava, heatmapa) vedou na Statistiky. */
-function tabZUrl(hodnota: string | null): ProfilTab | null {
+/** Pohled z URL. Staré hodnoty (strava, heatmapa) vedou na Statistiky, osobni a oznameni na profil. */
+function pohledZUrl(hodnota: string | null): ProfilPohled {
   if (hodnota === "strava" || hodnota === "heatmapa" || hodnota === "statistiky") return "statistiky";
-  if (hodnota === "osobni" || hodnota === "oznameni") return hodnota;
-  return null;
+  return "profil";
 }
 
 /** Profil podle ExApp.pen. Statistiky jsou samostatná stránka se stejnou adresou (?tab=statistiky). */
 export default function ProfilPage(): JSX.Element {
-  const [params, setParams] = useSearchParams();
+  const [params] = useSearchParams();
   const [navratZeStravy] = useState<StravaUpozorneni | null>(upozorneniZNavratu);
   useEffect(() => {
     // Query z návratu ze Stravy se po přečtení uklidí, banner drží state.
@@ -593,8 +622,7 @@ export default function ProfilPage(): JSX.Element {
     url.searchParams.delete("duvod");
     window.history.replaceState(null, "", url.toString());
   }, []);
-  const aktivniTab: ProfilTab = tabZUrl(params.get("tab")) ?? "oznameni";
-  const panelRef = useNabeh<HTMLDivElement>(aktivniTab);
+  const pohled = pohledZUrl(params.get("tab"));
   // Nová fotka se ukáže hned na obou místech, bez nového načtení profilu.
   const [avatar, setAvatar] = useState<string | null>(null);
   async function zmenAvatar(soubor: File): Promise<string | null> {
@@ -603,32 +631,17 @@ export default function ProfilPage(): JSX.Element {
     setAvatar(vysledek.data.avatarUrl ?? null);
     return null;
   }
-  const [upravuje, setUpravuje] = useState(false);
-
-  function nastavTab(tab: ProfilTab): void {
-    setParams(tab === "oznameni" ? {} : { tab });
-  }
-
-  function onKeyDown(e: KeyboardEvent<HTMLDivElement>): void {
-    const poradi = TABY.map((t) => t.id);
-    const idx = poradi.indexOf(aktivniTab);
-    let dalsi: number | null = null;
-    if (e.key === "ArrowRight" || e.key === "ArrowDown") dalsi = (idx + 1) % poradi.length;
-    else if (e.key === "ArrowLeft" || e.key === "ArrowUp") dalsi = (idx - 1 + poradi.length) % poradi.length;
-    else if (e.key === "Home") dalsi = 0;
-    else if (e.key === "End") dalsi = poradi.length - 1;
-    if (dalsi === null) return;
-    e.preventDefault();
-    const noveId = poradi[dalsi];
-    if (noveId === undefined) return;
-    nastavTab(noveId);
-    document.getElementById(`tab-${noveId}`)?.focus();
+  const [upravuje, setUpravujeStav] = useState(false);
+  // Telefon: úprava skryje karty nad formulářem, stránka se vrátí nahoru.
+  function setUpravuje(dalsi: boolean): void {
+    setUpravujeStav(dalsi);
+    window.scrollTo({ top: 0 });
   }
 
   const obal =
-    "mx-auto w-full max-w-lg px-5 pb-6 pt-4 sm:max-w-[46rem] sm:px-6 sm:pt-8 min-[90rem]:max-w-none min-[90rem]:px-10 min-[90rem]:pb-14 min-[90rem]:pt-11";
+    "mx-auto w-full max-w-[46rem] px-5 pb-6 pt-4 sm:px-6 sm:pt-8 min-[90rem]:max-w-none min-[90rem]:px-10 min-[90rem]:pb-14 min-[90rem]:pt-11";
 
-  if (aktivniTab === "statistiky") {
+  if (pohled === "statistiky") {
     return (
       <main className={`${obal} lg:max-w-[70rem]`}>
         <StatistikyPlocha />
@@ -638,14 +651,14 @@ export default function ProfilPage(): JSX.Element {
 
   return (
     <main className={obal}>
-      <div className="flex items-center justify-between gap-4 min-[90rem]:items-end">
+      <div className="flex items-start justify-between gap-4 min-[90rem]:items-center">
         <h1 className="font-display text-[28px] font-bold tracking-[-0.6px] text-inkoust min-[90rem]:text-[46px] min-[90rem]:leading-[45px] min-[90rem]:tracking-[-1.4px]">
           Profil
         </h1>
         <button
           type="button"
-          onClick={() => setUpravuje((pred) => !pred)}
-          className="nahled-press inline-flex min-h-[44px] min-w-[44px] touch-manipulation items-center rounded-xl px-3 text-sm font-semibold text-smrk focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-smrk min-[90rem]:hidden"
+          onClick={() => setUpravuje(!upravuje)}
+          className="nahled-press -my-[5px] inline-flex min-h-[44px] min-w-[44px] touch-manipulation items-center rounded-xl px-3 text-sm font-semibold text-smrk focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-smrk min-[90rem]:hidden"
         >
           {upravuje ? "Zrušit" : "Upravit"}
         </button>
@@ -655,50 +668,20 @@ export default function ProfilPage(): JSX.Element {
         <div className="hidden min-[90rem]:block">
           <ProfilKarta avatar={avatar} onZmenitAvatar={zmenAvatar} />
         </div>
-        <div className="min-w-0">
-          <div className="mb-5 hidden min-[90rem]:block">
-          <div
-            role="tablist"
-            aria-label="Sekce profilu"
-            onKeyDown={onKeyDown}
-            className={`${ZALOZKY_DRAHA} max-w-full flex-wrap`}
-          >
-            {TABY.map((tab) => {
-              const aktivni = aktivniTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  role="tab"
-                  id={`tab-${tab.id}`}
-                  aria-selected={aktivni}
-                  aria-controls={aktivni ? `panel-${tab.id}` : undefined}
-                  tabIndex={aktivni ? 0 : -1}
-                  onClick={() => nastavTab(tab.id)}
-                  className={tridaZalozky(aktivni)}
-                >
-                  {tab.popisek}
-                </button>
-              );
-            })}
+        <div className="flex min-w-0 flex-col gap-5 text-left">
+          {/* Počítač: oznámení a Strava vedle sebe nad údaji. Telefon je má v OsobniPanel. */}
+          <div className="hidden min-[90rem]:grid min-[90rem]:grid-cols-2 min-[90rem]:items-start min-[90rem]:gap-5">
+            <OznameniKarta />
+            <StravaKarta navrat={navratZeStravy} />
           </div>
-          </div>
-          <div ref={panelRef} role="tabpanel" id={`panel-${aktivniTab}`} aria-labelledby={`tab-${aktivniTab}`} className="flex flex-col gap-5 text-left">
-            {aktivniTab === "oznameni" ? (
-              <div className="hidden flex-col gap-5 min-[90rem]:flex">
-                <OznameniKarta />
-                <StravaKarta navrat={navratZeStravy} />
-              </div>
-            ) : null}
-            <OsobniPanel
-              avatar={avatar}
-              onZmenitAvatar={zmenAvatar}
-              upravuje={upravuje}
-              onUpravuje={setUpravuje}
-              sHeslem={aktivniTab === "osobni"}
-              strava={<StravaKarta navrat={navratZeStravy} />}
-            />
-          </div>
+          <OsobniPanel
+            avatar={avatar}
+            onZmenitAvatar={zmenAvatar}
+            upravuje={upravuje}
+            onUpravuje={setUpravuje}
+            sHeslem
+            strava={<StravaKarta navrat={navratZeStravy} />}
+          />
         </div>
       </div>
     </main>

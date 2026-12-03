@@ -43,33 +43,34 @@ export function PosouvaniPilulka({ posouvani }: { posouvani: Posouvani }): JSX.E
 /** Počítač: lišta s přehrávacím tlačítkem, rychlostí a „Zastavit“. Drží pod horní lištou (76 px),
  * stín v barvě karty zakrývá text v mezeře nad ní. */
 export function PosouvaniLista({ posouvani }: { posouvani: Posouvani }): JSX.Element {
-  const krok = `bez-prejeti flex size-6 items-center justify-center rounded-[7px] text-mech hover:bg-povrch-2 ${FOKUS}`;
+  const krok = `bez-prejeti flex size-9 items-center justify-center rounded-[9px] text-mech hover:bg-povrch-2 ${FOKUS}`;
   return (
     <div data-posouvani="" className="sticky top-[88px] z-10 hidden shadow-[0_-12px_0_var(--color-povrch)] items-center gap-2.5 rounded-xl bg-povrch-2 px-2.5 py-2 min-[90rem]:flex">
       <button
         type="button"
         onClick={posouvani.prepni}
         aria-label={posouvani.bezi ? "Pozastavit posouvání" : "Spustit posouvání"}
-        className={`nahled-press flex size-[30px] items-center justify-center rounded-full bg-smrk text-povrch ${FOKUS}`}
+        title={posouvani.bezi ? "Pozastavit posouvání" : "Spustit posouvání"}
+        className={`nahled-press flex size-9 items-center justify-center rounded-full bg-smrk text-povrch ${FOKUS}`}
       >
-        <Ikona nazev={posouvani.bezi ? "pause" : "play"} className="size-3" />
+        <Ikona nazev={posouvani.bezi ? "pause" : "play"} className="size-3.5" />
       </button>
       <span className="flex-1 text-[11.5px] font-semibold text-mech tabular-nums">
         {posouvani.odpocet !== null ? `Začne za ${posouvani.odpocet} s` : null}
       </span>
-      <span className="flex items-center gap-0.5 rounded-[9px] border border-linka bg-povrch p-[3px]">
-        <button type="button" aria-label="Zpomalit" onClick={() => posouvani.zmenRychlost(-1)} className={krok}>
-          <Ikona nazev="minus" className="size-3" />
+      <span className="flex items-center gap-0.5 rounded-xl border border-linka bg-povrch p-[3px]">
+        <button type="button" aria-label="Zpomalit" title="Zpomalit" onClick={() => posouvani.zmenRychlost(-1)} className={krok}>
+          <Ikona nazev="minus" className="size-3.5" />
         </button>
-        <span className="min-w-9 text-center text-[11.5px] font-semibold text-inkoust">{popisRychlosti(posouvani.rychlost)}</span>
-        <button type="button" aria-label="Zrychlit" onClick={() => posouvani.zmenRychlost(1)} className={krok}>
-          <Ikona nazev="plus" className="size-3" />
+        <span className="min-w-10 text-center text-[12.5px] font-semibold text-inkoust">{popisRychlosti(posouvani.rychlost)}</span>
+        <button type="button" aria-label="Zrychlit" title="Zrychlit" onClick={() => posouvani.zmenRychlost(1)} className={krok}>
+          <Ikona nazev="plus" className="size-3.5" />
         </button>
       </span>
       <button
         type="button"
         onClick={posouvani.zastav}
-        className={`bez-prejeti flex h-[26px] items-center rounded-lg px-[9px] text-[11.5px] font-semibold text-ink-3 hover:text-inkoust ${FOKUS}`}
+        className={`bez-prejeti flex h-9 items-center rounded-[9px] px-3 text-[12.5px] font-semibold text-ink-3 hover:text-inkoust ${FOKUS}`}
       >
         Zastavit
       </button>

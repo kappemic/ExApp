@@ -1,5 +1,6 @@
 import type { JSX } from "react";
 import Ikona from "../Ikona";
+import { POLE_HLEDANI } from "../ovladani";
 
 /** Songbook search field with pen-style rounded bar. */
 export function ZpevnikHledani({
@@ -23,7 +24,7 @@ export function ZpevnikHledani({
         value={value}
         onChange={(udalost) => onChange(udalost.target.value)}
         placeholder={placeholder}
-        className="h-11 w-full rounded-xl border border-linka bg-povrch pl-10 pr-3.5 text-base text-inkoust placeholder:text-[#9aa189] focus:border-pole min-[90rem]:h-[46px] min-[90rem]:text-sm min-[90rem]:placeholder:text-ink-3"
+        className={POLE_HLEDANI}
       />
     </label>
   );

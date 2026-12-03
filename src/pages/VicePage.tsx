@@ -45,11 +45,11 @@ export default function VicePage(): JSX.Element {
       : [user.jmeno, user.prijmeni].filter((d) => (d ?? "").trim().length > 0).join(" ");
 
   return (
-    <main className="mx-auto w-full max-w-lg px-5 pb-6 pt-4 sm:max-w-[46rem] sm:px-6 sm:pt-8">
-      <h1 className="font-display text-[28px] font-bold tracking-[-0.6px] text-inkoust">Více</h1>
+    <main className="mx-auto w-full max-w-[46rem] px-5 pb-6 pt-4 sm:px-6 sm:pt-8 min-[90rem]:max-w-none min-[90rem]:px-10 min-[90rem]:pb-14 min-[90rem]:pt-11">
+      <h1 className="font-display text-[28px] font-bold tracking-[-0.6px] text-inkoust min-[90rem]:text-[46px] min-[90rem]:leading-[45px] min-[90rem]:tracking-[-1.4px]">Více</h1>
 
       {user !== null ? (
-        <SeznamKarta popisek="Profil" className="mt-6">
+        <SeznamKarta popisek="Profil" className="mt-6 min-[90rem]:mt-8">
           <SeznamRadek
             odkaz="/profil"
             vlevo={
@@ -73,7 +73,9 @@ export default function VicePage(): JSX.Element {
         </SeznamKarta>
       ) : null}
 
-      <nav aria-label="Přehled klubu" className="mt-6">
+      <div className="min-[90rem]:mt-8 min-[90rem]:grid min-[90rem]:grid-cols-3 min-[90rem]:items-start min-[90rem]:gap-7">
+      <nav aria-label="Přehled klubu" className="mt-6 min-[90rem]:mt-0">
+        <h2 className={`sr-only min-[90rem]:not-sr-only min-[90rem]:mb-2 min-[90rem]:block ${NADPIS_SEKCE}`}>Klub</h2>
         <SeznamKarta>
           <SeznamRadek odkaz="/zebricky" vlevo={<SeznamIkona><Ikona nazev="trophy" className="size-4" /></SeznamIkona>} nazev={<span className="text-[15px] font-medium">Žebříčky</span>} />
           <SeznamRadek odkaz="/cleny" vlevo={<SeznamIkona><Ikona nazev="users" className="size-4" /></SeznamIkona>} nazev={<span className="text-[15px] font-medium">Členové</span>} />
@@ -81,7 +83,7 @@ export default function VicePage(): JSX.Element {
         </SeznamKarta>
       </nav>
 
-      <section className="mt-6" aria-labelledby="vice-sprava">
+      <section className="mt-6 min-[90rem]:mt-0" aria-labelledby="vice-sprava">
         <h2 id="vice-sprava" className={NADPIS_SEKCE}>
           {smiFrontu ? "Správa klubu" : "Nastavení"}
         </h2>
@@ -107,7 +109,7 @@ export default function VicePage(): JSX.Element {
         </SeznamKarta>
       </section>
 
-      <section className="mt-6" aria-labelledby="vice-aplikace">
+      <section className="mt-6 min-[90rem]:mt-0" aria-labelledby="vice-aplikace">
         <h2 id="vice-aplikace" className={NADPIS_SEKCE}>
           Aplikace
         </h2>
@@ -116,10 +118,11 @@ export default function VicePage(): JSX.Element {
           <SeznamRadek onClick={() => setSheet("o-aplikaci")} otviraDialog vlevo={<SeznamIkona ton="svetly"><Ikona nazev="info" className="size-4" /></SeznamIkona>} nazev="O ExApp" />
         </SeznamKarta>
       </section>
+      </div>
 
       <button
         type="button"
-        className="nahled-press mt-6 inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-akcent-100 px-4 text-sm font-semibold text-akcent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-akcent"
+        className="nahled-press mt-6 inline-flex h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-akcent-100 px-[18px] text-sm min-[90rem]:mt-8 min-[90rem]:w-fit font-semibold text-akcent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-akcent"
         onClick={() => odhlasit()}
       >
         <Ikona nazev="log-out" className="size-4" />

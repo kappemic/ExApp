@@ -12,12 +12,14 @@ interface HlavickaZpetProps {
   onZpet?: () => void;
   titulek: string;
   /**
-   * `panel`: malý titulek uprostřed, akce vpravo (detail, formulář).
+   * `panel`: lišta 44 px, titulek 17 px vlevo, akce vpravo (všechny podstránky).
    * `nadpis`: velký nadpis stránky hned vedle šipky (Nastavení, Návrhy písní).
    */
   varianta?: "panel" | "nadpis";
   /** Textová akce vpravo v `panel` variantě (Upravit, Zrušit). */
   akce?: ReactNode;
+  /** `false`, když stránka má vlastní h1 (detail písně, alba, výpravy). Titulek je pak jen popisek lišty. */
+  nadpisH1?: boolean;
   className?: string;
 }
 
@@ -57,6 +59,7 @@ export default function HlavickaZpet({
   titulek,
   varianta = "panel",
   akce,
+  nadpisH1 = true,
   className = "",
 }: HlavickaZpetProps): JSX.Element {
   const navigate = useNavigate();
@@ -86,11 +89,12 @@ export default function HlavickaZpet({
     );
   }
 
+  const Titulek = nadpisH1 ? "h1" : "p";
   return (
-    <header className={`grid grid-cols-[2.75rem_minmax(0,1fr)_minmax(2.75rem,auto)] items-center gap-2 ${className}`}>
+    <header className={`flex min-h-11 min-w-0 items-center gap-3 ${className}`}>
       <TlacitkoZpet popisek={zpetPopisek} onClick={naZpet} />
-      <h1 className="truncate text-center font-display text-[17px] font-bold text-inkoust">{titulek}</h1>
-      <div className="flex min-h-11 items-center justify-end">{akce}</div>
+      <Titulek className="min-w-0 flex-1 truncate font-display text-[17px] font-bold text-inkoust">{titulek}</Titulek>
+      {akce !== undefined && akce !== null && <div className="flex shrink-0 items-center justify-end">{akce}</div>}
     </header>
   );
 }

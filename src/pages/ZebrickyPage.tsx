@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type JSX } from "react";
+import { tridaCipu } from "../components/ovladani";
 import AvatarKruh from "../components/AvatarKruh";
 import { useClenProfil } from "../components/clen/ClenProfil";
 import Ikona from "../components/Ikona";
@@ -92,11 +93,7 @@ export default function ZebrickyPage(): JSX.Element {
                 type="button"
                 aria-pressed={obdobi === volba.hodnota}
                 onClick={() => setObdobi(volba.hodnota)}
-                className={`inline-flex h-8 touch-manipulation items-center rounded-full border px-3 text-[13px] transition-colors motion-reduce:transition-none min-[90rem]:h-auto min-[90rem]:px-3.5 min-[90rem]:py-2 ${
-                  obdobi === volba.hodnota
-                    ? "border-transparent bg-smrk font-semibold text-povrch min-[90rem]:bg-inkoust"
-                    : "border-linka bg-povrch font-medium text-mech hover:bg-povrch-2 min-[90rem]:bg-transparent"
-                }`}
+                className={tridaCipu(obdobi === volba.hodnota)}
               >
                 {volba.popisek}
               </button>
@@ -105,9 +102,7 @@ export default function ZebrickyPage(): JSX.Element {
               type="button"
               aria-pressed={jenVypravy}
               onClick={() => setJenVypravy((pred) => !pred)}
-              className={`hidden touch-manipulation items-center rounded-full border px-3.5 py-2 text-[13px] transition-colors motion-reduce:transition-none min-[90rem]:inline-flex ${
-                jenVypravy ? "border-transparent bg-inkoust font-semibold text-povrch" : "border-linka font-medium text-mech hover:bg-povrch-2"
-              }`}
+              className={`${tridaCipu(jenVypravy)} max-[90rem]:hidden`}
             >
               Jen výpravy
             </button>

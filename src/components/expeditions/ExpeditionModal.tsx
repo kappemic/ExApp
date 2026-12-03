@@ -1189,15 +1189,17 @@ export default function ExpeditionModal({
     </section>
   );
 
+  const NadpisVypravy = stranka ? "h1" : "h2";
   const vnitrek = (
     <>
       {stranka ? (
         <div className="sticky top-(--stavova-lista) z-20 bg-papir/95 px-5 pb-2.5 pt-4 backdrop-blur-sm min-[90rem]:hidden [&>header]:mx-auto [&>header]:max-w-[46rem]">
           <HlavickaZpet
             zpet="/vypravy"
-            zpetPopisek="Zpět"
+            zpetPopisek="Zpět na výpravy"
             onZpet={() => onZavrit()}
-            titulek="Výprava"
+            titulek={expedice.nazev}
+            nadpisH1={false}
             akce={
               muzeSpravovatVypravy && rezim === "prehled" ? (
                 <AkceHlavicky
@@ -1279,7 +1281,7 @@ export default function ExpeditionModal({
           >
             {nadpisRezim}
           </p>
-          <h2
+          <NadpisVypravy
             id={nadpisId}
             className={
               stranka
@@ -1288,7 +1290,7 @@ export default function ExpeditionModal({
             }
           >
             {expedice.nazev}
-          </h2>
+          </NadpisVypravy>
           <dl
             id={popisId}
             className={
@@ -2048,7 +2050,7 @@ export default function ExpeditionModal({
   if (stranka) {
     return (
       <div className="nocturne min-h-dvh w-full bg-papir text-inkoust">
-        <div className="mx-auto w-full max-w-6xl min-[90rem]:max-w-none">{vnitrek}</div>
+        <main className="mx-auto w-full max-w-6xl min-[90rem]:max-w-none">{vnitrek}</main>
         {listy}
       </div>
     );

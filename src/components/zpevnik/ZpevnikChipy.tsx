@@ -1,4 +1,5 @@
 import type { JSX, ReactNode } from "react";
+import { tridaCipu } from "../ovladani";
 
 /** Category / queue filter chips — selected state matches pen ($brand / smrk). */
 export function ZpevnikChip({
@@ -15,11 +16,7 @@ export function ZpevnikChip({
       type="button"
       onClick={onClick}
       aria-pressed={vybrany}
-      className={`inline-flex h-8 shrink-0 items-center justify-center rounded-full border px-3 text-[13px] transition-colors duration-150 ease-out motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-smrk min-[90rem]:h-auto min-[90rem]:px-3.5 min-[90rem]:py-2 ${
-        vybrany
-          ? "border-transparent bg-smrk font-semibold text-povrch min-[90rem]:bg-inkoust"
-          : "border-linka bg-povrch font-medium text-mech min-[90rem]:bg-transparent"
-      }`}
+      className={tridaCipu(vybrany)}
     >
       {children}
     </button>

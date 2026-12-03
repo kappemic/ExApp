@@ -1,0 +1,197 @@
+<title>Mapa řešení ExApp</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Onest:wght@400;500;600&display=swap">
+<style>
+/* Layout: jeden sloupec, žebřík pěti vrstev od nejjednodušší, zvolená vrstva 5 rozbalená do stacku a scénáře ukázky */
+:root{
+  --papir:#f6f2e8; --povrch:#fffdf8; --linka:#e2dccd; --inkoust:#23251f; --tlumeny:#6b6c62;
+  --smrk:#3f4a2e; --smrk-text:#f6f2e8; --okr:#e7b75a; --mech:#7d8a5c; --akcent:#b5582f;
+  --display:"Bricolage Grotesque",ui-sans-serif,system-ui,sans-serif;
+  --text:"Onest",ui-sans-serif,system-ui,sans-serif;
+  --mono:ui-monospace,"Cascadia Code",Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --papir:#1b1d18; --povrch:#24271f; --linka:#3a3d33; --inkoust:#ece7da; --tlumeny:#a5a497;
+  --smrk:#b7c58f; --smrk-text:#1b1d18; --okr:#e7b75a; --mech:#9fae7a; --akcent:#e08a62; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --papir:#1b1d18; --povrch:#24271f; --linka:#3a3d33; --inkoust:#ece7da; --tlumeny:#a5a497;
+  --smrk:#b7c58f; --smrk-text:#1b1d18; --okr:#e7b75a; --mech:#9fae7a; --akcent:#e08a62; color-scheme:dark}
+body{background:var(--papir);color:var(--inkoust);font:16px/1.6 var(--text)}
+.wrap{max-width:860px;margin:0 auto;padding-block:40px 64px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:grid;gap:40px}
+h1,h2,h3{font-family:var(--display);line-height:1.15;text-wrap:balance;margin:0}
+h1{font-size:clamp(2rem,6vw,3rem);font-weight:700}
+h2{font-size:1.6rem;font-weight:700}
+h3{font-size:1.15rem;font-weight:600}
+p{margin:0;max-width:65ch}
+.eyebrow{font-size:.75rem;letter-spacing:.08em;text-transform:uppercase;color:var(--tlumeny);font-weight:600}
+header{display:grid;gap:12px}
+.lead{font-size:1.1rem;color:var(--tlumeny)}
+section{display:grid;gap:16px}
+.problem{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;padding:0;margin:0;list-style:none}
+.problem li{background:var(--povrch);border:1px solid var(--linka);border-radius:14px;padding:14px 16px}
+.problem b{display:block;font-family:var(--display);font-weight:600}
+.problem span{color:var(--tlumeny);font-size:.95rem}
+.zebrik{display:grid;gap:10px;margin:0;padding:0;list-style:none}
+.vrstva{display:grid;grid-template-columns:48px 1fr;gap:14px;align-items:start;background:var(--povrch);border:1px solid var(--linka);border-radius:16px;padding:16px}
+.vrstva .c{font-family:var(--display);font-weight:700;font-size:1.6rem;color:var(--mech);text-align:center;line-height:1}
+.vrstva .t{display:grid;gap:6px;min-width:0}
+.nastroj{font-family:var(--mono);font-size:.85rem;color:var(--tlumeny)}
+.pc{display:grid;grid-template-columns:1fr 1fr;gap:10px;font-size:.93rem}
+.pc div{min-width:0}
+.pc em{font-style:normal;font-weight:600;display:block;font-size:.75rem;letter-spacing:.06em;text-transform:uppercase;color:var(--tlumeny)}
+.vrstva.zvolena{background:var(--smrk);color:var(--smrk-text);border-color:var(--smrk)}
+.vrstva.zvolena .c,.vrstva.zvolena .nastroj,.vrstva.zvolena .pc em{color:var(--smrk-text);opacity:.85}
+.chip{display:inline-block;font-size:.72rem;font-weight:600;letter-spacing:.06em;text-transform:uppercase;background:var(--okr);color:#23251f;border-radius:999px;padding:2px 10px;margin-left:8px;vertical-align:middle}
+.tab{overflow-x:auto;border:1px solid var(--linka);border-radius:14px;background:var(--povrch)}
+table{border-collapse:collapse;width:100%;min-width:560px;font-size:.93rem}
+th,td{text-align:left;padding:10px 14px;border-bottom:1px solid var(--linka);vertical-align:top}
+tr:last-child td{border-bottom:0}
+th{font-size:.72rem;letter-spacing:.07em;text-transform:uppercase;color:var(--tlumeny);font-weight:600}
+td:first-child{font-weight:600;white-space:nowrap}
+code{font-family:var(--mono);font-size:.88em}
+.diagram{overflow-x:auto;background:var(--povrch);border:1px solid var(--linka);border-radius:14px;padding:12px}
+ol.demo{margin:0;padding-left:1.4em;display:grid;gap:10px;max-width:65ch}
+ol.demo li::marker{font-family:var(--display);font-weight:700;color:var(--mech)}
+.proc{display:grid;gap:8px;margin:0;padding-left:1.2em;max-width:65ch}
+footer{color:var(--tlumeny);font-size:.85rem;border-top:1px solid var(--linka);padding-top:16px}
+@media (max-width:560px){.pc{grid-template-columns:1fr}.vrstva{grid-template-columns:32px 1fr}}
+</style>
+
+<div class="wrap">
+<header>
+  <div class="eyebrow">Mapa řešení · 30. 11. 2026</div>
+  <h1>ExApp: klubová aplikace pro expediční klub</h1>
+  <p class="lead">Jak organizovat výpravy, schůzky, fotky a statistiky školního expedičního klubu na jednom místě. Pět vrstev řešení od tabulky po vlastní kód a proč jsme skončili u páté.</p>
+</header>
+
+<section>
+  <h2>Problém</h2>
+  <p>Informace o klubu byly rozházené: výpravy v chatu, přihlášky v tabulce, fotky po telefonech, kilometry ve Stravě. Potřebujeme jedno místo, které funguje hlavně na mobilu.</p>
+  <ul class="problem">
+    <li><b>Výpravy a přihlašování</b><span>detail akce, seznam přihlášených, kapacita, uzavření a docházka</span></li>
+    <li><b>Kalendář a schůzky</b><span>výpravy i opakované schůzky na jednom místě</span></li>
+    <li><b>Role a přístup</b><span>člen, aktivní člen, admin, hlavní admin; registrace jen s kódem platným 10 minut</span></li>
+    <li><b>Fotky z výprav</b><span>nahrávání z mobilu, náhled výpravy, mazání jen adminem</span></li>
+    <li><b>Strava a žebříčky</b><span>km a převýšení z aktivit, heatmapa tras, klubový žebříček</span></li>
+    <li><b>Discord</b><span>nové výpravy a oznámení automaticky do kanálu</span></li>
+  </ul>
+</section>
+
+<section>
+  <h2>Pět vrstev řešení</h2>
+  <ol class="zebrik">
+    <li class="vrstva">
+      <div class="c">1</div>
+      <div class="t">
+        <h3>Formulář a tabulka</h3>
+        <div class="nastroj">Google Forms + Google Sheets</div>
+        <div class="pc">
+          <div><em>Jak by to šlo</em>Formulář „Přihláška na výpravu“ plní list v tabulce, druhý list drží seznam výprav a schůzek.</div>
+          <div><em>Kde to nestačí</em>Žádné role ani pozvánkové kódy, fotky ani statistiky. Kalendář se přepisuje ručně.</div>
+        </div>
+      </div>
+    </li>
+    <li class="vrstva">
+      <div class="c">2</div>
+      <div class="t">
+        <h3>Automatizace</h3>
+        <div class="nastroj">n8n / Make</div>
+        <div class="pc">
+          <div><em>Jak by to šlo</em>Nový řádek v tabulce výprav pošle zprávu přes Discord webhook, nová aktivita ve Stravě se zapíše do listu s kilometry.</div>
+          <div><em>Kde to nestačí</em>Propojí nástroje z vrstvy 1, ale nedá členům aplikaci. Každý scénář je další křehký kus, který musí někdo hlídat.</div>
+        </div>
+      </div>
+    </li>
+    <li class="vrstva">
+      <div class="c">3</div>
+      <div class="t">
+        <h3>Aplikace nad tabulkou nebo databází</h3>
+        <div class="nastroj">Glide / Softr nad Sheets nebo Airtable</div>
+        <div class="pc">
+          <div><em>Jak by to šlo</em>Mobilní aplikace se seznamem výprav, detailem a tlačítkem „Přihlásit se“, data zůstávají v tabulce.</div>
+          <div><em>Kde to nestačí</em>Kódy s exspirací 10 minut, Strava OAuth a vlastní žebříčky jdou těžko. Placené tarify podle počtu uživatelů.</div>
+        </div>
+      </div>
+    </li>
+    <li class="vrstva">
+      <div class="c">4</div>
+      <div class="t">
+        <h3>AI builder</h3>
+        <div class="nastroj">Lovable / Bolt / v0</div>
+        <div class="pc">
+          <div><em>Jak by to šlo</em>Z popisu vznikne za hodinu prototyp obrazovek výprav a kalendáře, dobrý na ověření nápadu s členy klubu.</div>
+          <div><em>Kde to nestačí</em>U oprávnění, bezpečnosti přihlášení a napojení na Stravu ztrácíme kontrolu nad tím, co kód dělá.</div>
+        </div>
+      </div>
+    </li>
+    <li class="vrstva zvolena">
+      <div class="c">5</div>
+      <div class="t">
+        <h3>Vlastní kód <span class="chip">Zvoleno</span></h3>
+        <div class="nastroj">React + Vite PWA, Express, Postgres, Drizzle</div>
+        <div class="pc">
+          <div><em>Co získáme</em>Přesně náš model rolí, pozvánkové kódy, Strava OAuth, fotky v cloudu, Discord, instalace na mobil jako aplikace.</div>
+          <div><em>Co to stojí</em>Víc práce a údržby. Pomáhá AI asistent pro kód (Claude Code) a automatické testy.</div>
+        </div>
+      </div>
+    </li>
+  </ol>
+</section>
+
+<section>
+  <h2>Proč vrstva 5</h2>
+  <ul class="proc">
+    <li>Čtyři úrovně rolí s různými právy. Oprávnění kontroluje server u každé zapisující akce a role čte čerstvě z databáze.</li>
+    <li>Registrace jen s jednorázovým kódem, který admin vygeneruje a který po 10 minutách propadne.</li>
+    <li>Integrace se Stravou (OAuth) a Discordem. Když Discord vypadne, aplikace funguje dál.</li>
+    <li>Aplikace se používá hlavně na mobilu: PWA jde nainstalovat na plochu a posílá push notifikace.</li>
+    <li>Nástroje z nižších vrstev pořád používáme jako doplněk: Discord webhook je vlastně automatizace z vrstvy 2.</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Nástroje vlastního řešení</h2>
+  <div class="tab">
+    <table>
+      <thead><tr><th>Vrstva aplikace</th><th>Nástroj</th><th>K čemu</th></tr></thead>
+      <tbody>
+        <tr><td>Klient</td><td>React 19, Vite, React Router</td><td>obrazovky výprav, kalendáře, fotek, chatu a zpěvníku</td></tr>
+        <tr><td>Vzhled</td><td>Tailwind CSS 4, písma Onest a Bricolage Grotesque</td><td>mobilní rozhraní podle návrhu v pen.dev</td></tr>
+        <tr><td>Mobil</td><td>vite-plugin-pwa, web-push</td><td>instalace na plochu, offline režim, notifikace</td></tr>
+        <tr><td>Server</td><td>Express 5, Helmet, JWT v cookie</td><td>API, přihlášení, kontrola rolí</td></tr>
+        <tr><td>Databáze</td><td>PostgreSQL na Railway, Drizzle ORM</td><td>výpravy, účastníci, schůzky, uživatelé</td></tr>
+        <tr><td>Fotky</td><td>Cloudflare R2, sharp</td><td>úložiště fotek a zmenšené náhledy</td></tr>
+        <tr><td>Mapy</td><td>Leaflet</td><td>trasy výprav a heatmapa</td></tr>
+        <tr><td>Integrace</td><td>Strava API, Discord webhook</td><td>kilometry a převýšení, oznámení do kanálu</td></tr>
+        <tr><td>Kvalita</td><td>TypeScript, Vitest</td><td>typová kontrola klienta i serveru, automatické testy</td></tr>
+        <tr><td>Provoz</td><td>Railway</td><td>hosting serveru, klienta i databáze na jedné adrese</td></tr>
+        <tr><td>Vývoj</td><td>Claude Code, pen.dev</td><td>AI asistent pro psaní kódu, návrh obrazovek</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="diagram">
+<pre class="mermaid">
+flowchart LR
+  M["Mobil člena<br/>PWA (React + Vite)"] -->|HTTPS, cookie| S["Express server<br/>na Railway"]
+  S --> DB[("PostgreSQL<br/>Drizzle")]
+  S --> R2[("Cloudflare R2<br/>fotky")]
+  S -->|OAuth| ST["Strava API"]
+  S -->|webhook| DC["Discord kanál"]
+</pre>
+  </div>
+</section>
+
+<section>
+  <h2>Ukázka v reálném použití</h2>
+  <p>Scénář předvedení v běžící aplikaci na mobilu (asi 3 minuty):</p>
+  <ol class="demo">
+    <li>Admin vygeneruje registrační kód, nový člen se s ním zaregistruje. Po 10 minutách kód přestane platit.</li>
+    <li>Aktivní člen založí výpravu: název, datum, sraz, popis. Výprava se hned objeví v kalendáři a odejde oznámení na Discord.</li>
+    <li>Člen otevře detail výpravy, vidí, kdo jede, a přihlásí se jedním tlačítkem.</li>
+    <li>V kalendáři jsou vedle výprav i opakované schůzky.</li>
+    <li>Po výpravě admin zapíše docházku, členové nahrají fotky z mobilu a kilometry ze Stravy se promítnou do žebříčku.</li>
+  </ol>
+</section>
+
+<footer>ExApp · školní expediční klub · zdrojový kód v repozitáři ExApp</footer>
+</div>

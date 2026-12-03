@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useState, type JSX } from "react";
+import { TLACITKO_PRIMARNI, POLE_HLEDANI, tridaCipu } from "../components/ovladani";
 import { useNavigate, useParams } from "react-router-dom";
 import HlavickaZpet, { ZpetPocitac } from "../components/HlavickaZpet";
 import AvatarKruh from "../components/AvatarKruh";
@@ -143,7 +144,7 @@ export default function KdoJedePage(): JSX.Element {
     : `${prihlaseno} z ${celkem} · ${Math.max(0, volna)} ${volna === 1 ? "volné" : volna >= 2 && volna <= 4 ? "volná" : "volných"}`;
   const muzePrihlasit = user !== null && expedice !== null && !jsemPrihlasen && (bezOmezeni || volna > 0);
 
-  const pole = (vyska: string): JSX.Element => (
+  const pole = (): JSX.Element => (
     <div className="relative min-w-0">
       <label htmlFor={hledaniId} className="sr-only">
         Hledat v přihlášených
@@ -158,13 +159,13 @@ export default function KdoJedePage(): JSX.Element {
         onChange={(e) => setDotaz(e.target.value)}
         placeholder="Hledat v přihlášených"
         autoComplete="off"
-        className={`block w-full rounded-xl border border-linka bg-povrch pl-10 pr-3.5 text-base text-inkoust placeholder:text-ink-4 focus:border-pole min-[90rem]:text-sm min-[90rem]:placeholder:text-ink-3 ${vyska}`}
+        className={POLE_HLEDANI}
       />
     </div>
   );
 
   return (
-    <main className="mx-auto w-full max-w-lg px-5 pb-6 pt-4 sm:max-w-[46rem] sm:px-6 sm:pt-8 min-[90rem]:max-w-none min-[90rem]:px-10 min-[90rem]:pb-14 min-[90rem]:pt-11">
+    <main className="mx-auto w-full max-w-[46rem] px-5 pb-6 pt-4 sm:px-6 sm:pt-8 min-[90rem]:max-w-none min-[90rem]:px-10 min-[90rem]:pb-14 min-[90rem]:pt-11">
       <HlavickaZpet
         zpet={detailPath}
         zpetPopisek="Zpět"
@@ -185,12 +186,12 @@ export default function KdoJedePage(): JSX.Element {
           {expedice !== null ? <p className="text-[13.5px] text-mech min-[90rem]:hidden">{souhrn}</p> : null}
         </div>
         <div className="hidden items-center gap-2.5 min-[90rem]:flex">
-          <div className="w-60">{pole("h-[46px]")}</div>
+          <div className="w-60">{pole()}</div>
           {muzePrihlasit ? (
             <button
               type="button"
               onClick={() => setSheet(true)}
-              className="nahled-press inline-flex h-[46px] items-center gap-2 rounded-xl bg-smrk px-[18px] text-sm font-semibold text-papir hover:opacity-90"
+              className={TLACITKO_PRIMARNI}
             >
               <Ikona nazev="user-plus" className="size-4" />
               Přihlásit se
@@ -199,7 +200,7 @@ export default function KdoJedePage(): JSX.Element {
         </div>
       </div>
 
-      <div className="mt-4 min-[90rem]:hidden">{pole("h-11")}</div>
+      <div className="mt-4 min-[90rem]:hidden">{pole()}</div>
 
       <div className="mt-7 hidden items-center justify-between border-b border-linka pb-4 min-[90rem]:flex">
         <div role="group" aria-label="Filtr přihlášených" className="flex items-center gap-2">
@@ -215,11 +216,7 @@ export default function KdoJedePage(): JSX.Element {
               type="button"
               aria-pressed={filtrRole === klic}
               onClick={() => setFiltrRole(klic)}
-              className={`nahled-press inline-flex items-center rounded-full border px-3.5 py-2 text-[13px] ${
-                filtrRole === klic
-                  ? "border-transparent bg-inkoust font-semibold text-povrch"
-                  : "border-linka font-medium text-mech hover:bg-povrch-2"
-              }`}
+              className={tridaCipu(filtrRole === klic)}
             >
               {popisek}
             </button>
@@ -314,7 +311,7 @@ export default function KdoJedePage(): JSX.Element {
           <button
             type="button"
             onClick={() => setSheet(true)}
-            className="nahled-press inline-flex h-12 w-full items-center justify-center rounded-xl bg-smrk text-sm font-semibold text-povrch"
+            className={`${TLACITKO_PRIMARNI} w-full`}
           >
             Přihlásit se
           </button>

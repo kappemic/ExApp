@@ -138,7 +138,7 @@ export default function ZpevnikFrontaPage(): JSX.Element {
 
   return (
     <main className="mx-auto w-full max-w-[46rem] px-5 pb-6 pt-4 sm:px-6 sm:pt-8 min-[90rem]:max-w-none min-[90rem]:px-10 min-[90rem]:pb-14 min-[90rem]:pt-11">
-      <HlavickaZpet zpet="/zpevnik" zpetPopisek="Zpět do zpěvníku" titulek="Návrhy písní" varianta="nadpis" className="min-[90rem]:hidden" />
+      <HlavickaZpet zpet="/zpevnik" zpetPopisek="Zpět do zpěvníku" titulek="Návrhy písní" className="min-[90rem]:hidden" />
       <ZpetPocitac zpet="/zpevnik" popisek="Zpět do zpěvníku" />
       <div className="hidden items-end justify-between min-[90rem]:flex">
         <h1 className="font-display text-[46px] font-bold leading-[45px] tracking-[-1.4px] text-inkoust">Návrhy písní</h1>

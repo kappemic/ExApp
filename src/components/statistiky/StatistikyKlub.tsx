@@ -1,4 +1,5 @@
 import { Suspense, lazy, useEffect, useMemo, useState, type JSX } from "react";
+import { tridaCipu } from "../ovladani";
 import { Link } from "react-router-dom";
 import { useStavStranky } from "../../hooks/useStavStranky";
 import { formatKmNaDesetinu, formatKmZaokrouhlene } from "../../lib/format-cisla";
@@ -108,11 +109,7 @@ export default function StatistikyKlub(): JSX.Element {
             type="button"
             aria-pressed={obdobi === volba.hodnota}
             onClick={() => setObdobi(volba.hodnota)}
-            className={`relative inline-flex h-8 touch-manipulation items-center rounded-full border px-3 text-[13px] transition-colors before:absolute before:-inset-y-1.5 before:inset-x-0 before:content-[''] motion-reduce:transition-none min-[90rem]:h-auto min-[90rem]:px-3.5 min-[90rem]:py-2 ${
-              obdobi === volba.hodnota
-                ? "border-transparent bg-smrk font-semibold text-povrch min-[90rem]:bg-inkoust"
-                : "border-linka bg-povrch font-medium text-mech hover:bg-povrch-2 min-[90rem]:bg-transparent"
-            }`}
+            className={tridaCipu(obdobi === volba.hodnota)}
           >
             {volba.popisek}
           </button>

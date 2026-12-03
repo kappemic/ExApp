@@ -92,7 +92,7 @@ export default function KilometryPage(): JSX.Element {
 
   return (
     <main className="nocturne mx-auto w-full max-w-[46rem] px-5 pb-6 pt-4 sm:px-6 sm:pt-8 lg:max-w-[70rem] min-[90rem]:max-w-none min-[90rem]:px-10 min-[90rem]:pb-14 min-[90rem]:pt-11">
-      <HlavickaZpet zpet="/zebricky" zpetPopisek="Zpět na žebříčky" titulek="Kilometry" varianta="nadpis" className="min-[90rem]:hidden" />
+      <HlavickaZpet zpet="/zebricky" zpetPopisek="Zpět na žebříčky" titulek="Kilometry" className="min-[90rem]:hidden" />
       <ZpetPocitac zpet="/zebricky" popisek="Zpět" />
       <h1 className="hidden font-display text-[46px] font-bold leading-[45px] tracking-[-1.4px] text-inkoust min-[90rem]:block">
         Kilometry
@@ -140,10 +140,10 @@ export default function KilometryPage(): JSX.Element {
                     className="group flex min-h-11 shrink-0 touch-manipulation items-center focus-visible:outline-none"
                   >
                     <span
-                      className={`inline-flex h-8 items-center rounded-full border px-3 text-[13px] transition-colors group-focus-visible:outline-2 group-focus-visible:outline-offset-2 group-focus-visible:outline-smrk motion-reduce:transition-none min-[90rem]:h-auto min-[90rem]:px-3.5 min-[90rem]:py-2 ${
+                      className={`inline-flex h-9 items-center rounded-full border px-3.5 text-[13px] transition-colors group-focus-visible:outline-2 group-focus-visible:outline-offset-2 group-focus-visible:outline-smrk motion-reduce:transition-none ${
                         aktivni
-                          ? "border-transparent bg-smrk font-semibold text-povrch min-[90rem]:bg-inkoust"
-                          : "border-linka bg-povrch font-medium text-mech group-hover:bg-povrch-2 min-[90rem]:bg-transparent"
+                          ? "border-transparent bg-smrk font-semibold text-papir"
+                          : "border-linka bg-povrch font-medium text-mech group-hover:bg-povrch-2"
                       }`}
                     >
                       {volba.popisek}

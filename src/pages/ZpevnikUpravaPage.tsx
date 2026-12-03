@@ -70,7 +70,6 @@ export default function ZpevnikUpravaPage(): JSX.Element {
         zpet={id === undefined ? "/zpevnik" : `/zpevnik/${id}`}
         zpetPopisek="Zpět na píseň"
         titulek="Upravit píseň"
-        varianta="nadpis"
       />
       <form className="mt-6 space-y-4" onSubmit={(udalost) => void odeslat(udalost)}>
         <label className="block text-sm font-bold" htmlFor="uprava-nazev">

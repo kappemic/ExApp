@@ -54,7 +54,7 @@ export default function ZpevnikNavrhUpravaPage(): JSX.Element {
 
   return (
     <main className="mx-auto w-full px-4 pb-8 pt-6 sm:px-6 sm:pt-10 lg:px-8 xl:px-12">
-      <HlavickaZpet zpet="/zpevnik/fronta" zpetPopisek="Zpět na návrhy" titulek="Upravit návrh" varianta="nadpis" />
+      <HlavickaZpet zpet="/zpevnik/fronta" zpetPopisek="Zpět na návrhy" titulek="Upravit návrh" />
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
         {nahled !== null && nahled.length > 0 && (
           <img src={nahled} alt="Náhled nahrané stránky" className="w-full rounded-md border border-linka" />
