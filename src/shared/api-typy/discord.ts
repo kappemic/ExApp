@@ -15,6 +15,7 @@ export type DruhDiscordZpravy =
   | "zmenaVypravy"
   | "zrusenaVyprava"
   | "oznameni"
+  | "dulezite"
   | "test";
 
 /** Přepínače jednotlivých zpráv (zkušební zpráva jde vždy). */
@@ -23,6 +24,8 @@ export interface DiscordNastaveni {
   zmenaVypravy: boolean;
   zrusenaVyprava: boolean;
   oznameni: boolean;
+  /** Zprávy z kanálu Důležité v chatu. */
+  dulezite: boolean;
 }
 
 export const VYCHOZI_DISCORD_NASTAVENI: DiscordNastaveni = {
@@ -30,6 +33,7 @@ export const VYCHOZI_DISCORD_NASTAVENI: DiscordNastaveni = {
   zmenaVypravy: true,
   zrusenaVyprava: true,
   oznameni: true,
+  dulezite: true,
 };
 
 export const KLICE_DISCORD_NASTAVENI: readonly (keyof DiscordNastaveni)[] = [
@@ -37,6 +41,7 @@ export const KLICE_DISCORD_NASTAVENI: readonly (keyof DiscordNastaveni)[] = [
   "zmenaVypravy",
   "zrusenaVyprava",
   "oznameni",
+  "dulezite",
 ];
 
 /** Stav webhooku na serveru: chybí, má špatný tvar, nebo je nastavený. */
@@ -73,6 +78,7 @@ const DRUHY: readonly DruhDiscordZpravy[] = [
   "zmenaVypravy",
   "zrusenaVyprava",
   "oznameni",
+  "dulezite",
   "test",
 ];
 

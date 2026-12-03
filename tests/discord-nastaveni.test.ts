@@ -49,7 +49,7 @@ describe("oznamitNaDiscordu u výpravy", () => {
 describe("jeDiscordNastaveniOdpoved", () => {
   it("pozná platnou odpověď a odmítne cizí tvar", () => {
     const platna = {
-      nastaveni: { novaVyprava: true, zmenaVypravy: true, zrusenaVyprava: false, oznameni: true },
+      nastaveni: { novaVyprava: true, zmenaVypravy: true, zrusenaVyprava: false, oznameni: true, dulezite: true },
       webhook: "nastaveny",
       posledniOdeslani: { kdy: "2026-12-03T10:00:00.000Z", druh: "test", ok: true },
     };

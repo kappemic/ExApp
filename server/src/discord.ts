@@ -62,6 +62,9 @@ export const DISCORD_JMENO_ODESILATELE = "ExApp";
 /** Modrá značka oznámení. */
 export const DISCORD_BARVA_OZNAMENI = 0x3b82f6;
 
+/** Tyrkysová značka zprávy z kanálu Důležité. */
+export const DISCORD_BARVA_DULEZITE = 0x14b8a6;
+
 /** Fialová značka zkušební zprávy. */
 export const DISCORD_BARVA_TEST = 0x8b5cf6;
 
@@ -353,6 +356,41 @@ export function sestavEmbedOznameni(vstup: {
     fields: [],
     ...(autor.length > 0 ? { footer: { text: `${DISCORD_JMENO_ODESILATELE} · ${autor}` } } : {}),
   };
+}
+
+/** Odkaz na chat v aplikaci, bez veřejné adresy undefined. */
+export function odkazNaChat(zaklad: string | null): string | undefined {
+  return zaklad === null ? undefined : `${zaklad}/chat`;
+}
+
+function popisPriloh(pocet: number): string {
+  if (pocet === 1) return "1 příloha";
+  if (pocet >= 2 && pocet <= 4) return `${pocet} přílohy`;
+  return `${pocet} příloh`;
+}
+
+/** Zpráva z kanálu Důležité v chatu. Přílohy se jen spočítají, soubory nejdou ven. */
+export function sestavEmbedDulezite(vstup: {
+  text: string;
+  autor?: string;
+  pocetPriloh?: number;
+  url?: string;
+}): DiscordEmbed {
+  const autor = (vstup.autor ?? "").trim();
+  const pocet = vstup.pocetPriloh ?? 0;
+  const text = vstup.text.trim();
+  const popis =
+    text.length > 0 ? text.slice(0, MAX_DELKA_POPISU) : pocet > 0 ? "Zpráva s přílohou." : "—";
+  return sOdkazem(
+    {
+      title: "Důležité z chatu",
+      description: popis,
+      color: DISCORD_BARVA_DULEZITE,
+      fields: pocet > 0 ? [{ name: "Přílohy", value: `${popisPriloh(pocet)} v aplikaci`, inline: true }] : [],
+      ...(autor.length > 0 ? { footer: { text: `${DISCORD_JMENO_ODESILATELE} · ${autor}` } } : {}),
+    },
+    vstup.url,
+  );
 }
 
 /** Zkušební zpráva z Nastavení. */

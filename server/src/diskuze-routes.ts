@@ -120,6 +120,9 @@ import {
   ctiIdVypravy,
 } from "./bff-sdilene";
 import { prostredi } from "./prostredi";
+import { maOpravneni } from "./opravneni";
+import { oznamNaDiscord } from "./discord-nastaveni";
+import { ctiVerejnouAdresuAplikace, odkazNaChat, sestavEmbedDulezite } from "./discord";
 
 
 export function registrujDiskuzi(app: Express): void {
@@ -629,8 +632,13 @@ export function registrujDiskuzi(app: Express): void {
           }
           const kanal: KanalDiskuze = kanalSurovy;
           const uzivatel = (req as AutentizovanyRequest).uzivatel;
-          if (!smiPsatKanal({ funkce: uzivatel.funkce, isAdmin: uzivatel.isAdmin }, kanal)) {
-            posliChybu(res, "ZAKAZANO", "Důležité zprávy může psát jen vedení, rada nebo admin.");
+          // Kdo píše do Důležitých, nastavuje hlavní admin (opravneni.ts).
+          const smiPsat =
+            kanal === "dulezite"
+              ? await maOpravneni(getDb(), uzivatel, "akceDulezite")
+              : smiPsatKanal({ funkce: uzivatel.funkce, isAdmin: uzivatel.isAdmin }, kanal);
+          if (!smiPsat) {
+            posliChybu(res, "ZAKAZANO", "Do kanálu Důležité nemáš oprávnění psát.");
             return;
           }
           try {
@@ -693,6 +701,19 @@ export function registrujDiskuzi(app: Express): void {
               });
             }
             res.status(201).json(odpoved);
+            if (kanal === "dulezite") {
+              // Fail-open: až po odpovědi klientovi, chyba Discordu request neshodí.
+              void oznamNaDiscord(
+                db,
+                "dulezite",
+                sestavEmbedDulezite({
+                  text,
+                  autor: snapshot,
+                  pocetPriloh: soubory.length,
+                  url: odkazNaChat(ctiVerejnouAdresuAplikace()),
+                }),
+              );
+            }
           } catch (chyba: unknown) {
             if (chyba instanceof ChybiUlozistePriloh) {
               posliChybu(res, "FOTKY_NEJSOU_NASTAVENE", FOTKY_NEJSOU_NASTAVENE_ZPRAVA);

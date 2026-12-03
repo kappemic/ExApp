@@ -48,6 +48,7 @@ import {
   vyzadujSpravceVyprav,
   type AutentizovanyRequest,
 } from "./auth";
+import { vyzadujOpravneni } from "./opravneni";
 import {
   posliChybu,
   vnitrniChyba,
@@ -544,11 +545,11 @@ export function registrujVypravy(app: Express): void {
     });
   });
 
-  /* POST /api/oznameni — dual-guard (admin nebo aktivní člen). Důležitá
+  /* POST /api/oznameni — guard `akceOznameni` (nastavuje hlavní admin). Důležitá
      oznámení z PRD §2.5: validace nazev 3–120 + text 1–2000, pak embed na
      Discord stejným fail-open kanálem jako nová výprava. → 201. */
   app.post(OZNAMENI_PATH, (req: Request, res: Response) => {
-    vyzadujSpravceVyprav(req, res, () => {
+    vyzadujOpravneni("akceOznameni", "Oznámení teď nemůžeš posílat.")(req, res, () => {
       void (async (): Promise<void> => {
         const overeni = validujOznameni(req.body as unknown);
         if (!overeni.uspech || overeni.data === null) {

@@ -336,7 +336,8 @@ describe("GET /api/users — čtení pro přihlášené, úprava dál jen admin"
     const usek = server.slice(start, konec);
     expect(usek).toContain("vyzadujPrihlaseni");
     expect(usek).not.toContain("vyzadujAdmina");
-    expect(usek).toContain("vidiTelefonyClenu");
+    expect(usek).toContain("mojeOpravneni");
+    expect(usek).toContain("VIDI_VSE");
     expect(usek).toContain("telefon:");
     const patch = server.slice(konec, server.indexOf("app.delete(\"/api/users/:id\""));
     expect(patch).toContain("vyzadujSuperadmina");

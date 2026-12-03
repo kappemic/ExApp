@@ -248,6 +248,31 @@ export type {
   UpravitDiscordNastaveniRequest,
   DiscordTestResponse,
 } from "./api-typy/discord";
+export type {
+  UrovenOpravneni,
+  KlicOpravneni,
+  SkupinaOpravneni,
+  PolozkaOpravneni,
+  OpravneniNastaveni,
+  MojeOpravneni,
+  OpravneniResponse,
+  UpravitOpravneniRequest,
+} from "./api-typy/opravneni";
+export {
+  OPRAVNENI_PATH,
+  UROVNE_OPRAVNENI,
+  NAZVY_UROVNI,
+  NAZVY_SKUPIN,
+  POLOZKY_OPRAVNENI,
+  KLICE_OPRAVNENI,
+  VYCHOZI_OPRAVNENI,
+  jeUrovenOpravneni,
+  urovenProfilu,
+  splnujeUroven,
+  doplnOpravneni,
+  opravneniProUroven,
+  jeOpravneniOdpoved,
+} from "./api-typy/opravneni";
 export {
   DISCORD_NASTAVENI_PATH,
   DISCORD_TEST_PATH,

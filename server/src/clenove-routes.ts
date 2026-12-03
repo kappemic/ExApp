@@ -33,6 +33,7 @@ import {
   vyzadujSuperadmina,
   type AutentizovanyRequest,
 } from "./auth";
+import { mojeOpravneni } from "./opravneni";
 import {
   posliChybu,
 } from "./chyby";
@@ -58,7 +59,6 @@ import {
   chybaKombinace3D,
   isKnownRole,
   mapujRoliNaProfil,
-  vidiTelefonyClenu,
   type ClenskyProfil,
   type Clenstvi,
   type Funkce,
@@ -276,10 +276,21 @@ export function registrujCleny(app: Express): void {
           const radky = await db.select().from(users).orderBy(asc(users.email));
           const pocty = await poctyNahranychFotek(db);
           const divak = (req as AutentizovanyRequest).uzivatel;
-          const vidiTelefon = vidiTelefonyClenu(divak);
+          // Kdo vidí které kontakty, nastavuje hlavní admin; svůj řádek vidí každý celý.
+          const moje = await mojeOpravneni(db, divak);
+          const vidi: ViditelnostKontaktu = {
+            telefon: moje.kontaktTelefon,
+            narozeniny: moje.kontaktNarozeniny,
+            email: moje.kontaktEmail,
+            discord: moje.kontaktDiscord,
+          };
           const telo: UsersListResponse = {
             users: radky.map((radek) =>
-              toUserListItem(radek, vidiTelefon, pocty.get(radek.id) ?? 0),
+              toUserListItem(
+                radek,
+                radek.id === divak.id ? VIDI_VSE : vidi,
+                pocty.get(radek.id) ?? 0,
+              ),
             ),
           };
           res.json(telo);
@@ -294,10 +305,20 @@ export function registrujCleny(app: Express): void {
 
   type UserRow = typeof users.$inferSelect;
 
-  /** DB row → UserListItem. Plain members get telefon and birth date as null. */
+  /** Které kontakty divák u člena vidí (z nastavení oprávnění). */
+  interface ViditelnostKontaktu {
+    telefon: boolean;
+    narozeniny: boolean;
+    email: boolean;
+    discord: boolean;
+  }
+
+  const VIDI_VSE: ViditelnostKontaktu = { telefon: true, narozeniny: true, email: true, discord: true };
+
+  /** DB row → UserListItem. Skryté kontakty jdou jako null, skrytý e-mail jako "". */
   function toUserListItem(
     radek: UserRow,
-    vidiTelefon = true,
+    vidi: ViditelnostKontaktu = VIDI_VSE,
     pocetFotek = 0,
   ): UserListItem {
     const cele = `${radek.jmeno} ${radek.prijmeni}`.trim().replace(/\s+/g, " ");
@@ -310,10 +331,10 @@ export function registrujCleny(app: Express): void {
         : null;
     return {
       id: radek.id as UserId,
-      jmeno: cele.length > 0 ? cele : radek.email,
+      jmeno: cele.length > 0 ? cele : vidi.email ? radek.email : "Člen bez jména",
       krestniJmeno: radek.jmeno,
       prijmeni: radek.prijmeni,
-      email: radek.email,
+      email: vidi.email ? radek.email : "",
       role,
       clenstvi,
       funkce,
@@ -322,13 +343,13 @@ export function registrujCleny(app: Express): void {
       skola: typeof radek.skola === "string" ? radek.skola : "",
       trida: typeof radek.trida === "string" ? radek.trida : "",
       discordNick:
-        typeof radek.discordNick === "string" ? radek.discordNick : null,
-      telefon: vidiTelefon && typeof radek.telefon === "string" ? radek.telefon : null,
+        vidi.discord && typeof radek.discordNick === "string" ? radek.discordNick : null,
+      telefon: vidi.telefon && typeof radek.telefon === "string" ? radek.telefon : null,
       avatarUrl: verejnyAvatarUrl(radek.avatarUrl),
       oblibenaBarva:
         typeof radek.oblibenaBarva === "string" ? radek.oblibenaBarva : "",
       narozeniny:
-        vidiTelefon && typeof radek.narozeniny === "string" && radek.narozeniny.length > 0
+        vidi.narozeniny && typeof radek.narozeniny === "string" && radek.narozeniny.length > 0
           ? radek.narozeniny
           : null,
       pocetFotek,
@@ -455,7 +476,7 @@ export function registrujCleny(app: Express): void {
               const telo: UpravitUzivateleResponse = {
                 user: toUserListItem(
                   stavajici,
-                  true,
+                  VIDI_VSE,
                   (await poctyNahranychFotek(db)).get(stavajici.id) ?? 0,
                 ),
               };
@@ -511,7 +532,7 @@ export function registrujCleny(app: Express): void {
           const telo: UpravitUzivateleResponse = {
             user: toUserListItem(
               radek,
-              true,
+              VIDI_VSE,
               (await poctyNahranychFotek(db)).get(radek.id) ?? 0,
             ),
           };

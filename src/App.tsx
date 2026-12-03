@@ -274,7 +274,7 @@ function AppObsah(): JSX.Element {
             <Route
               path="/zebricky"
               element={
-                <RequireAuth>
+                <RequireAuth opravneni="sekceZebricky">
                   <OdlozenaStranka>
                     <ZebrickyPage />
                   </OdlozenaStranka>
@@ -284,7 +284,7 @@ function AppObsah(): JSX.Element {
             <Route
               path="/zebricky/kilometry"
               element={
-                <RequireAuth>
+                <RequireAuth opravneni="sekceZebricky">
                   <OdlozenaStranka>
                     <KilometryPage />
                   </OdlozenaStranka>
@@ -354,7 +354,7 @@ function AppObsah(): JSX.Element {
             <Route
               path="/oznameni"
               element={
-                <RequireAuth jenSpravceVyprav>
+                <RequireAuth opravneni="akceOznameni">
                   <OdlozenaStranka>
                     <OznameniPage />
                   </OdlozenaStranka>
@@ -384,7 +384,7 @@ function AppObsah(): JSX.Element {
             <Route
               path="/cleny"
               element={
-                <RequireAuth>
+                <RequireAuth opravneni="sekceClenove">
                   <OdlozenaStranka>
                     <AdminClenovePage />
                   </OdlozenaStranka>
@@ -394,7 +394,7 @@ function AppObsah(): JSX.Element {
             <Route
               path="/cleny/:id"
               element={
-                <RequireAuth>
+                <RequireAuth opravneni="sekceClenove">
                   <OdlozenaStranka>
                     <ClenDetailPage />
                   </OdlozenaStranka>

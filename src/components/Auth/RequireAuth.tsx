@@ -5,6 +5,7 @@ import Ikona from "../Ikona";
 import PrazdnyStav from "../PrazdnyStav";
 import StrankaKostra from "../StrankaKostra";
 import { useAuth } from "../../hooks/useAuth";
+import type { KlicOpravneni } from "../../shared/api-types";
 
 interface RequireAuthProps {
   children: ReactNode;
@@ -12,6 +13,8 @@ interface RequireAuthProps {
   adminOnly?: boolean;
   /** Jen pro toho, kdo smí spravovat výpravy (vedoucí a aktivní členové). */
   jenSpravceVyprav?: boolean;
+  /** Položka z Nastavení → Oprávnění, kterou uživatel musí splnit. */
+  opravneni?: KlicOpravneni;
   /**
    * V bootstrap režimu (ještě neexistuje žádný ADMIN) propustí i bez přihlášení.
    * Používat jen pro /admin/kody — prvotní nastavení systému.
@@ -30,9 +33,10 @@ export default function RequireAuth({
   children,
   adminOnly = false,
   jenSpravceVyprav = false,
+  opravneni: pozadovane,
   povolitBootstrap = false,
 }: RequireAuthProps): JSX.Element {
-  const { user, isLoading, isAdmin, isSuperadmin, muzeSpravovatVypravy, jeBootstrap, bezOvereni } = useAuth();
+  const { user, isLoading, isAdmin, isSuperadmin, muzeSpravovatVypravy, opravneni, jeBootstrap, bezOvereni } = useAuth();
   const location = useLocation();
 
   if (isLoading) return <StrankaKostra />;
@@ -54,6 +58,9 @@ export default function RequireAuth({
   if (adminOnly && !admin) return <NemasPristup text="Tahle stránka je jen pro vedoucí." />;
   if (jenSpravceVyprav && !admin && !muzeSpravovatVypravy) {
     return <NemasPristup text="Výpravy zakládají a uzavírají vedoucí a aktivní členové." />;
+  }
+  if (pozadovane !== undefined && !opravneni[pozadovane]) {
+    return <NemasPristup text="Tahle část aplikace pro tebe teď není zpřístupněná." />;
   }
 
   return <>{children}</>;

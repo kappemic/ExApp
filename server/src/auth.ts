@@ -11,14 +11,14 @@
  *   (migrace 0019) a vždy implikuje admina. Staré `role === 'admin'`
  *   se pro guardy nečte — `role` je jen dual-write mirror (trioNaRoli).
  * - `vyzadujSpravceVyprav` je dual-guard pro mutující expedice-routy:
- *   projde `is_admin` NEBO `smiNaVypravy` z tria čteného čerstvě z DB.
+ *   projde, když úroveň uživatele splní nastavení `akceVypravy` (opravneni.ts).
  */
 
 import bcrypt from "bcryptjs";
 import type { NextFunction, Request, Response } from "express";
 import jwt from "jsonwebtoken";
 import { sql } from "drizzle-orm";
-import { isKnownRole, smiNaVypravy } from "../../src/config/roles";
+import { isKnownRole } from "../../src/config/roles";
 import type {
   ClenskyProfil,
   Clenstvi,
@@ -30,6 +30,7 @@ import { posliChybu } from "./chyby";
 import { getDb } from "./db";
 import { users } from "../../drizzle/schema/users";
 import { jeProdukce, ctiEnv } from "./prostredi";
+import { maOpravneni } from "./opravneni";
 
 
 export const COOKIE_NAME = "exapp_session";
@@ -398,8 +399,8 @@ export function vyzadujSuperadmina(
 
 /**
  * Middleware: dual-guard pro mutující expedice-routy.
- * Projde `is_admin` NEBO `smiNaVypravy` z tria čteného čerstvě z DB
- * (vyzadujPrihlaseni ho vždy načítá z řádku, nikdy z tokenu).
+ * Projde, když úroveň uživatele (z tria čteného čerstvě z DB) splní
+ * nastavení `akceVypravy`; admin projde vždy.
  * Bez session → 401 NEPRIHLASEN, jinak bez práva → 403 ZAKAZANO.
  */
 export function vyzadujSpravceVyprav(
@@ -410,16 +411,14 @@ export function vyzadujSpravceVyprav(
   void (async (): Promise<void> => {
     await vyzadujPrihlaseni(req, res, () => {
       const uzivatel = (req as AutentizovanyRequest).uzivatel;
-      const profil: ClenskyProfil = {
-        clenstvi: uzivatel.clenstvi,
-        funkce: uzivatel.funkce,
-        isAdmin: uzivatel.isAdmin,
-      };
-      if (!uzivatel.isAdmin && !smiNaVypravy(profil)) {
-        posliChybu(res, "ZAKAZANO", "Tuhle akci může jen admin nebo aktivní člen.");
-        return;
-      }
-      next();
+      void (async (): Promise<void> => {
+        // Úroveň pro výpravy a schůzky nastavuje hlavní admin (opravneni.ts).
+        if (!(await maOpravneni(getDb(), uzivatel, "akceVypravy"))) {
+          posliChybu(res, "ZAKAZANO", "K téhle akci nemáš oprávnění.");
+          return;
+        }
+        next();
+      })();
     });
   })();
 }

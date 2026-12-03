@@ -75,6 +75,7 @@ const NAZVY_DRUHU: Record<DruhDiscordZpravy, string> = {
   zmenaVypravy: "změna výpravy",
   zrusenaVyprava: "zrušená výprava",
   oznameni: "oznámení",
+  dulezite: "důležité z chatu",
   test: "zkušební zpráva",
 };
 

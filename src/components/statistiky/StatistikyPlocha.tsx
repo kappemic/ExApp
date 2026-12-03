@@ -65,7 +65,9 @@ const POHLEDY: readonly { id: Pohled; popisek: string }[] = [
  * Propojení se Stravou je v Profilu (`StravaKarta`), tady jen info o propojení.
  */
 export default function StatistikyPlocha(): JSX.Element {
-  const { user } = useAuth();
+  const { user, opravneni } = useAuth();
+  // Klubové statistiky může hlavní admin skrýt (Nastavení → Oprávnění).
+  const smiKlub = opravneni.sekceStatistikyKlubu;
   const [poradi, setPoradi] = useState<{ misto: number; z: number } | null>(null);
   const [faze, setFaze] = useState<"nacitani" | "hotovo">("nacitani");
   const [data, setData] = useState<StatistikyResponse | null>(null);
@@ -97,7 +99,8 @@ export default function StatistikyPlocha(): JSX.Element {
 
   const [params, setParams] = useSearchParams();
   // Stará adresa ?tab=heatmapa vede rovnou na klubovou mapu.
-  const pohled: Pohled = params.get("pohled") === "klub" || params.get("tab") === "heatmapa" ? "klub" : "osobni";
+  const pohled: Pohled =
+    smiKlub && (params.get("pohled") === "klub" || params.get("tab") === "heatmapa") ? "klub" : "osobni";
   const obsahRef = useNabeh<HTMLDivElement>(pohled === "klub" ? 1 : 0, "x");
   function nastavPohled(dalsi: Pohled): void {
     setParams(dalsi === "klub" ? { tab: "statistiky", pohled: "klub" } : { tab: "statistiky" }, { replace: true });
@@ -130,6 +133,7 @@ export default function StatistikyPlocha(): JSX.Element {
         Statistiky
       </h1>
 
+      {smiKlub ? (
       <div role="group" aria-label="Čí statistiky" className={ZALOZKY_DRAHA}>
         {POHLEDY.map((polozka) => (
           <button
@@ -143,6 +147,7 @@ export default function StatistikyPlocha(): JSX.Element {
           </button>
         ))}
       </div>
+      ) : null}
       </div>
 
       <div ref={obsahRef}>

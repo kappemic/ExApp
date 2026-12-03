@@ -244,7 +244,7 @@ function zaostriObsah(prvek: HTMLElement | null): void {
  *   360px bez horizontálního scrollu, viditelný focus, reduced-motion.
  */
 export default function ChatPage(): JSX.Element {
-  const { user, isAdmin } = useAuth();
+  const { user, isAdmin, opravneni } = useAuth();
   const {
     konverzace,
     stav,
@@ -284,11 +284,8 @@ export default function ChatPage(): JSX.Element {
   const navratPoSmazaniSkupinyRef = useRef<HTMLElement | null>(null);
 
   const currentUserId: string | null = user?.id ?? null;
-  const muzePsatDulezite: boolean =
-    (user?.isAdmin ?? false) ||
-    user?.isSuperadmin === true ||
-    user?.funkce === "vedeni" ||
-    user?.funkce === "rada";
+  // Úroveň nastavuje hlavní admin v Nastavení → Oprávnění; server hlídá totéž.
+  const muzePsatDulezite: boolean = opravneni.akceDulezite;
 
   const vybranyKey: string | null = params.get("konverzace");
 

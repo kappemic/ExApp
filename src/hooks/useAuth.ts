@@ -22,9 +22,17 @@ import {
   mapujRoliNaProfil,
   roleKoduNeboClen,
   smiNastavitRoliKodu,
-  smiNaVypravy,
   type RoleKodu,
 } from "../config/roles";
+import { nactiOpravneni } from "../lib/opravneni-api";
+import {
+  KLICE_OPRAVNENI,
+  VYCHOZI_OPRAVNENI,
+  opravneniProUroven,
+  urovenProfilu,
+  type MojeOpravneni,
+  type OpravneniNastaveni,
+} from "../shared/api-types";
 import {
   jeAuthAdmin,
   type ApiErrorBody,
@@ -796,10 +804,16 @@ interface AuthKontext {
   /** Hlavní admin. Vždy implikuje `isAdmin`. */
   isSuperadmin: boolean;
   /**
-   * Správa výprav (dual-guard v UI): jen `aktivni_clen`
-   * (`smiNaVypravy`), samotný admin příznak nestačí.
+   * Správa výprav a schůzek: úroveň `akceVypravy` z nastavení oprávnění
+   * (výchozí aktivní člen a výš; admin vždy). Server hlídá totéž.
    */
   muzeSpravovatVypravy: boolean;
+  /** Co přihlášený smí a vidí podle nastavení hlavního admina. */
+  opravneni: MojeOpravneni;
+  /** Celé nastavení oprávnění (výchozí, dokud server neodpoví). */
+  nastaveniOpravneni: OpravneniNastaveni;
+  /** Po uložení v Nastavení: převezme nové hodnoty bez dalšího dotazu. */
+  nastavOpravneni: (nastaveni: OpravneniNastaveni) => void;
   /** Server zatím neodpověděl: `user` je kopie z telefonu, nebo není známý. */
   bezOvereni: boolean;
   /** Zkusí session ověřit hned (tlačítko „Zkusit znovu“). */
@@ -834,6 +848,8 @@ export function AuthProvider({ children }: { children: ReactNode }): JSX.Element
   const [jeBootstrap, setJeBootstrap] = useState<boolean>(false);
 
   const [bezOvereni, setBezOvereni] = useState<boolean>(false);
+  const [nastaveniOpravneni, setNastaveniOpravneni] =
+    useState<OpravneniNastaveni>(VYCHOZI_OPRAVNENI);
   /** Přihlášení a odhlášení zneplatní ověření, které zrovna běží. */
   const generaceRef = useRef<number>(0);
   const probihaRef = useRef<Promise<void> | null>(null);
@@ -1293,6 +1309,26 @@ export function AuthProvider({ children }: { children: ReactNode }): JSX.Element
     [user],
   );
 
+  // Oprávnění se čtou po každém přihlášení; bez serveru zůstanou výchozí.
+  const userIdProOpravneni = user?.id ?? null;
+  useEffect(() => {
+    if (userIdProOpravneni === null) {
+      setNastaveniOpravneni(VYCHOZI_OPRAVNENI);
+      return;
+    }
+    let zruseno = false;
+    void nactiOpravneni().then((vysledek) => {
+      if (!zruseno && vysledek.ok) setNastaveniOpravneni(vysledek.data.nastaveni);
+    });
+    return () => {
+      zruseno = true;
+    };
+  }, [userIdProOpravneni]);
+
+  const nastavOpravneni = useCallback((nastaveni: OpravneniNastaveni): void => {
+    setNastaveniOpravneni(nastaveni);
+  }, []);
+
   const hodnota = useMemo<AuthKontext>(() => {
     // Superadmin passes every admin gate even if `isAdmin` is missing or false.
     const superadminPriznak: boolean =
@@ -1312,14 +1348,23 @@ export function AuthProvider({ children }: { children: ReactNode }): JSX.Element
             funkce: user.funkce ?? mapujRoliNaProfil(user.role).funkce,
             isAdmin: adminPriznak,
           };
+    const opravneni: MojeOpravneni =
+      profil === null
+        ? (Object.fromEntries(KLICE_OPRAVNENI.map((k) => [k, false])) as MojeOpravneni)
+        : opravneniProUroven(
+            nastaveniOpravneni,
+            urovenProfilu({ ...profil, isSuperadmin: superadminPriznak }),
+          );
     return {
       user,
       isLoading,
       prihlasen: user !== null,
       isAdmin: adminPriznak,
       isSuperadmin: superadminPriznak,
-      muzeSpravovatVypravy:
-        profil === null ? false : smiNaVypravy(profil),
+      muzeSpravovatVypravy: opravneni.akceVypravy,
+      opravneni,
+      nastaveniOpravneni,
+      nastavOpravneni,
       bezOvereni,
       overZnovu,
       jeBootstrap,
@@ -1330,7 +1375,7 @@ export function AuthProvider({ children }: { children: ReactNode }): JSX.Element
       odhlasit,
       generujKod,
     };
-  }, [user, isLoading, bezOvereni, overZnovu, jeBootstrap, kody, register, login, overKod, odhlasit, generujKod]);
+  }, [user, isLoading, bezOvereni, overZnovu, jeBootstrap, kody, register, login, overKod, odhlasit, generujKod, nastaveniOpravneni, nastavOpravneni]);
 
   return createElement(AuthContext.Provider, { value: hodnota }, children);
 }

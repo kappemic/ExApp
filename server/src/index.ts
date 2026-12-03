@@ -34,6 +34,7 @@ import { srovnejStavyObsazenosti } from "./vypravy";
 import { registrujVypravy } from "./vypravy-routes";
 import { registrujPush } from "./push-routes";
 import { registrujDiscord } from "./discord-routes";
+import { registrujOpravneni } from "./opravneni-routes";
 import { registrujZpevnik } from "./zpevnik-routes";
 
 dotenv.config({ path: [".env.local", ".env"] });
@@ -107,6 +108,7 @@ registrujCestaSnimky(app);
 registrujZpevnik(app);
 registrujPush(app);
 registrujDiscord(app);
+registrujOpravneni(app);
 
 /* Neznámá /api cesta → jednotná 404 (mimo /api necháváme statický hosting). */
 app.use("/api", (_req: Request, res: Response) => {

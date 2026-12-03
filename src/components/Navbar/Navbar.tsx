@@ -87,7 +87,7 @@ function MenuOddelovac({ popisek }: { popisek: string }): JSX.Element {
 
 function MenuVice({ onZavrit }: { onZavrit: () => void }): JSX.Element {
   const navigate = useNavigate();
-  const { user, isAdmin, isSuperadmin } = useAuth();
+  const { user, isAdmin, isSuperadmin, opravneni } = useAuth();
   const [pocetNavrhu, setPocetNavrhu] = useState<number | null>(null);
   const jeAdmin = isAdmin || isSuperadmin;
   const smiFrontu =
@@ -112,8 +112,12 @@ function MenuVice({ onZavrit }: { onZavrit: () => void }): JSX.Element {
 
   return (
     <ul className="flex flex-col gap-0.5">
-      <MenuRadek ikona="users" popisek="Členové" onClick={() => jdi("/cleny")} />
-      <MenuRadek ikona="chart-column" popisek="Statistiky" onClick={() => jdi("/profil?tab=statistiky&pohled=klub")} />
+      {opravneni.sekceClenove ? (
+        <MenuRadek ikona="users" popisek="Členové" onClick={() => jdi("/cleny")} />
+      ) : null}
+      {opravneni.sekceStatistikyKlubu ? (
+        <MenuRadek ikona="chart-column" popisek="Statistiky" onClick={() => jdi("/profil?tab=statistiky&pohled=klub")} />
+      ) : null}
       {jeAdmin ? (
         <>
           <MenuOddelovac popisek="Admin" />
@@ -251,9 +255,13 @@ function indexMobilZalozky(cesta: string, hledani: string): number {
 }
 
 /** Záložka horní lišty. Za odkazy je ještě „Více“, -1 znamená žádnou. */
-function indexDesktopZalozky(cesta: string, hledani: string): number {
-  if (jeViceAktivni(cesta, hledani)) return DESKTOP_POLOZKY.length;
-  return DESKTOP_POLOZKY.findIndex(({ to }) => cesta === to || cesta.startsWith(`${to}/`));
+function indexDesktopZalozky(
+  cesta: string,
+  hledani: string,
+  polozky: readonly PolozkaNavigace[] = DESKTOP_POLOZKY,
+): number {
+  if (jeViceAktivni(cesta, hledani)) return polozky.length;
+  return polozky.findIndex(({ to }) => cesta === to || cesta.startsWith(`${to}/`));
 }
 
 /**
@@ -290,11 +298,15 @@ export function TopBar({
   onVicePrepnout: () => void;
   viceKotvaRef: RefObject<HTMLButtonElement | null>;
 }): JSX.Element {
-  const polozky: PolozkaNavigace[] = DESKTOP_POLOZKY;
+  const { opravneni } = useAuth();
+  // Žebříčky může hlavní admin skrýt (Nastavení → Oprávnění).
+  const polozky: PolozkaNavigace[] = opravneni.sekceZebricky
+    ? DESKTOP_POLOZKY
+    : DESKTOP_POLOZKY.filter(({ to }) => to !== "/zebricky");
   const maNeprectene: boolean = pocetNeprectenych > 0;
   const { pathname, search } = useLocation();
   const seznamRef = useRef<HTMLDivElement>(null);
-  const { vybrana, naKlik } = useVybranaZalozka(indexDesktopZalozky(pathname, search), `${pathname}${search}`);
+  const { vybrana, naKlik } = useVybranaZalozka(indexDesktopZalozky(pathname, search, polozky), `${pathname}${search}`);
 
   return (
     <nav aria-label="Hlavní navigace" className="relative hidden min-[90rem]:block min-[90rem]:justify-self-center">

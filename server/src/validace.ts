@@ -84,6 +84,7 @@ export {
   ctiOznamitNaDiscordu,
   validujDiscordNastaveni,
 } from "./validace-domeny/discord";
+export { validujOpravneni } from "./validace-domeny/opravneni";
 export type {
   CistaZprava,
 } from "./validace-domeny/zpravy";

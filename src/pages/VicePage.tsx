@@ -20,7 +20,7 @@ const NADPIS_SEKCE = "font-sans text-[11.5px] font-semibold tracking-[0.6px] tex
  * More menu (phone tab). Install prompt is only the browser event.
  */
 export default function VicePage(): JSX.Element {
-  const { user, odhlasit, isAdmin, isSuperadmin, muzeSpravovatVypravy } = useAuth();
+  const { user, odhlasit, isAdmin, isSuperadmin, opravneni } = useAuth();
   const [sheet, setSheet] = useState<Sheet>(null);
   const [pocetNavrhu, setPocetNavrhu] = useState(0);
 
@@ -77,9 +77,9 @@ export default function VicePage(): JSX.Element {
       <nav aria-label="Přehled klubu" className="mt-6 min-[90rem]:mt-0">
         <h2 className={`sr-only min-[90rem]:not-sr-only min-[90rem]:mb-2 min-[90rem]:block ${NADPIS_SEKCE}`}>Klub</h2>
         <SeznamKarta>
-          <SeznamRadek odkaz="/zebricky" vlevo={<SeznamIkona><Ikona nazev="trophy" className="size-4" /></SeznamIkona>} nazev={<span className="text-[15px] font-medium">Žebříčky</span>} />
-          <SeznamRadek odkaz="/cleny" vlevo={<SeznamIkona><Ikona nazev="users" className="size-4" /></SeznamIkona>} nazev={<span className="text-[15px] font-medium">Členové</span>} />
-          <SeznamRadek odkaz="/profil?tab=statistiky&pohled=klub" vlevo={<SeznamIkona><Ikona nazev="chart-column" className="size-4" /></SeznamIkona>} nazev={<span className="text-[15px] font-medium">Statistiky</span>} />
+          {opravneni.sekceZebricky ? <SeznamRadek odkaz="/zebricky" vlevo={<SeznamIkona><Ikona nazev="trophy" className="size-4" /></SeznamIkona>} nazev={<span className="text-[15px] font-medium">Žebříčky</span>} /> : null}
+          {opravneni.sekceClenove ? <SeznamRadek odkaz="/cleny" vlevo={<SeznamIkona><Ikona nazev="users" className="size-4" /></SeznamIkona>} nazev={<span className="text-[15px] font-medium">Členové</span>} /> : null}
+          {opravneni.sekceStatistikyKlubu ? <SeznamRadek odkaz="/profil?tab=statistiky&pohled=klub" vlevo={<SeznamIkona><Ikona nazev="chart-column" className="size-4" /></SeznamIkona>} nazev={<span className="text-[15px] font-medium">Statistiky</span>} /> : null}
         </SeznamKarta>
       </nav>
 
@@ -105,7 +105,7 @@ export default function VicePage(): JSX.Element {
               }
             />
           ) : null}
-          {isAdmin || isSuperadmin || muzeSpravovatVypravy ? (
+          {opravneni.akceOznameni ? (
             <SeznamRadek odkaz="/oznameni" vlevo={<SeznamIkona><Ikona nazev="megaphone" className="size-4" /></SeznamIkona>} nazev={<span className="text-[15px] font-medium">Oznámení na Discord</span>} />
           ) : null}
           <SeznamRadek odkaz="/nastaveni" vlevo={<SeznamIkona><Ikona nazev="settings" className="size-4" /></SeznamIkona>} nazev={<span className="text-[15px] font-medium">Nastavení</span>} />

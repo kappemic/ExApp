@@ -10,6 +10,8 @@ export const discordNastaveni = pgTable("discord_nastaveni", {
   zmenaVypravy: boolean("zmena_vypravy").notNull().default(true),
   zrusenaVyprava: boolean("zrusena_vyprava").notNull().default(true),
   oznameni: boolean("oznameni").notNull().default(true),
+  /** Migrace 0029. */
+  dulezite: boolean("dulezite").notNull().default(true),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 

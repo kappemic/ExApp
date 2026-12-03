@@ -31,6 +31,7 @@ export async function nactiDiscordNastaveni(db: Db): Promise<DiscordNastaveni> {
       zmenaVypravy: radek.zmenaVypravy,
       zrusenaVyprava: radek.zrusenaVyprava,
       oznameni: radek.oznameni,
+      dulezite: radek.dulezite,
     };
   } catch {
     return { ...VYCHOZI_DISCORD_NASTAVENI };

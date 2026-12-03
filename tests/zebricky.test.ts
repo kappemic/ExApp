@@ -388,7 +388,7 @@ describe("ZebrickyPage (seznam + filtr období + zvýraznění sebe + CTA)", () 
     const pozice = app.indexOf('path="/zebricky"');
     expect(pozice).toBeGreaterThan(-1);
     const okoli = app.slice(pozice, pozice + 280);
-    expect(okoli).toContain("<RequireAuth>");
+    expect(okoli).toContain("<RequireAuth");
     expect(okoli).toContain("<ZebrickyPage />");
     const obsah = cti("src/pages/ZebrickyPage.tsx");
     expect(obsah).not.toContain("zebricky-prihlaseni");
