@@ -53,19 +53,18 @@ import {
   vnitrniChyba,
 } from "./chyby";
 import {
-  DISCORD_BARVA_NOVA_VYPRAVA,
-  ctiDiscordWebhookUrl,
   ctiVerejnouAdresuAplikace,
-  jePlatnyDiscordWebhookUrl,
   maSmyslHlasitVypravu,
   odkazNaVypravu,
-  posliDiscordEmbed,
   rozdilVypravyProDiscord,
   sestavEmbedNovaVyprava,
+  sestavEmbedOznameni,
   sestavEmbedZmenaVypravy,
   sestavEmbedZrusenaVyprava,
-  type DiscordEmbed,
+  stavDiscordWebhooku,
 } from "./discord";
+import { nactiDiscordNastaveni, oznamNaDiscord } from "./discord-nastaveni";
+import { jmenoProDiscord } from "./discord-routes";
 import { dnesniDatumYmd } from "./vyprava-termin";
 import {
   getDb,
@@ -452,36 +451,6 @@ export function registrujVypravy(app: Express): void {
     };
   }
 
-  function upozorniDiscordBezBlokovani(
-    embed: DiscordEmbed,
-    zdroj: "nova-vyprava" | "zmena-vypravy" | "zrusena-vyprava" | "oznameni",
-  ): void {
-    const webhook = ctiDiscordWebhookUrl();
-    if (webhook.length === 0) {
-      console.warn(
-        JSON.stringify({
-          event: "discord_preskocen",
-          zdroj,
-          duvod: "chybi-webhook",
-        }),
-      );
-      return;
-    }
-    if (!jePlatnyDiscordWebhookUrl(webhook)) {
-      console.warn(
-        JSON.stringify({
-          event: "discord_preskocen",
-          zdroj,
-          duvod: "neplatny-webhook",
-        }),
-      );
-      return;
-    }
-    void posliDiscordEmbed(embed).catch(() => {
-      console.warn(JSON.stringify({ event: "discord_neodeslano", zdroj }));
-    });
-  }
-
   /* POST /api/expeditions — dual-guard (admin nebo aktivní člen). → 201. */
   app.post("/api/expeditions", (req: Request, res: Response) => {
     vyzadujSpravceVyprav(req, res, () => {
@@ -548,19 +517,23 @@ export function registrujVypravy(app: Express): void {
             if (api === null) throw new Error("nevalidní řádek po insertu");
             const telo: VytvoritExpediciResponse = { expedice: api };
             res.status(201).json(telo);
-            // Fáze 5: Discord embed až PO odpovědi — fail-open, mrtvý
-            // Discord nikdy neshodí 201 (viz upozorniDiscordBezBlokovani).
-            upozorniDiscordBezBlokovani(
-              sestavEmbedNovaVyprava({
-                nazev: vstup.nazev,
-                datum: vstup.datum,
-                datumDo: vstup.datumDo,
-                sraz: vstup.sraz,
-                popis: vstup.popis,
-                odkaz: odkazNaVypravu(id, ctiVerejnouAdresuAplikace()),
-              }),
-              "nova-vyprava",
-            );
+            // Discord až PO odpovědi — fail-open, mrtvý Discord nikdy
+            // neshodí 201 (viz oznamNaDiscord).
+            if (vstup.oznamitNaDiscordu) {
+              void oznamNaDiscord(
+                db,
+                "novaVyprava",
+                sestavEmbedNovaVyprava({
+                  nazev: vstup.nazev,
+                  datum: vstup.datum,
+                  datumDo: vstup.datumDo,
+                  sraz: vstup.sraz,
+                  popis: vstup.popis,
+                  kapacitaCelkem: vstup.kapacitaCelkem,
+                  odkaz: odkazNaVypravu(id, ctiVerejnouAdresuAplikace()),
+                }),
+              );
+            }
             return;
           }
           vnitrniChyba(res);
@@ -587,16 +560,17 @@ export function registrujVypravy(app: Express): void {
           posliChybu(res, "MOC_POZADAVKU", "Oznámení jde poslat nejvýš pětkrát za hodinu.");
           return;
         }
-        const embed: DiscordEmbed = {
-          title: `Oznámení: ${overeni.data.nazev}`.slice(0, 256),
-          description: overeni.data.text,
-          color: DISCORD_BARVA_NOVA_VYPRAVA,
-          fields: [],
-        };
         // Fail-open jako u výpravy: odpověď 201 nesmí záviset na Discordu.
-        upozorniDiscordBezBlokovani(embed, "oznameni");
-        const telo: VytvoritOznameniResponse = { ok: true };
+        const db = getDb();
+        const naDiscord =
+          stavDiscordWebhooku() === "nastaveny" && (await nactiDiscordNastaveni(db)).oznameni;
+        const telo: VytvoritOznameniResponse = { ok: true, naDiscord };
         res.status(201).json(telo);
+        if (!naDiscord) return;
+        const { nazev, text } = overeni.data;
+        void jmenoProDiscord(db, ucetId).then((autor) =>
+          oznamNaDiscord(db, "oznameni", sestavEmbedOznameni({ nazev, text, autor })),
+        );
       })();
     });
   });
@@ -745,16 +719,18 @@ export function registrujVypravy(app: Express): void {
             vypravaProPorovnani(radek),
           );
           if (
+            vstup.oznamitNaDiscordu !== false &&
             zmenyProDiscord.length > 0 &&
             maSmyslHlasitVypravu(vypravaProPorovnani(radek), dnesniDatumYmd())
           ) {
-            upozorniDiscordBezBlokovani(
+            void oznamNaDiscord(
+              db,
+              "zmenaVypravy",
               sestavEmbedZmenaVypravy({
                 nazev: api.nazev,
                 zmeny: zmenyProDiscord,
                 odkaz: odkazNaVypravu(id, ctiVerejnouAdresuAplikace()),
               }),
-              "zmena-vypravy",
             );
           }
         } catch {
@@ -791,10 +767,7 @@ export function registrujVypravy(app: Express): void {
           // Smazání výpravy, která ještě neproběhla, je pro členy zrušení.
           const zrusena = vypravaProPorovnani(smazana);
           if (maSmyslHlasitVypravu(zrusena, dnesniDatumYmd())) {
-            upozorniDiscordBezBlokovani(
-              sestavEmbedZrusenaVyprava(zrusena),
-              "zrusena-vyprava",
-            );
+            void oznamNaDiscord(db, "zrusenaVyprava", sestavEmbedZrusenaVyprava(zrusena));
           }
         } catch {
           vnitrniChyba(res);

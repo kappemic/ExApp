@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent, type JSX } from "react";
+import { Link } from "react-router-dom";
 import AvatarKruh from "../components/AvatarKruh";
 import HlavickaZpet, { ZpetPocitac } from "../components/HlavickaZpet";
 import Ikona from "../components/Ikona";
@@ -6,8 +7,14 @@ import Prepinac from "../components/Prepinac";
 import { chybaKombinace3D, smiNaVypravy } from "../config/roles";
 import { useAuth } from "../hooks/useAuth";
 import { nactiCleny } from "../lib/admin-clenove";
-import type { UserListItem } from "../shared/api-types";
-import { TLACITKO_PRIMARNI } from "../components/ovladani";
+import {
+  nactiDiscordNastaveni,
+  popisStavuDiscordu,
+  posliZkusebniZpravu,
+  ulozDiscordNastaveni,
+} from "../lib/discord-api";
+import type { DiscordNastaveni, DiscordNastaveniResponse, UserListItem } from "../shared/api-types";
+import { TLACITKO_PRIMARNI, TLACITKO_SEKUNDARNI } from "../components/ovladani";
 
 /** Kdo co smí. Hodnoty drží guardy na serveru, tady se jen ukazují (viz config/roles.ts). */
 function opravneni(): Array<{ popisek: string; hodnota: string }> {
@@ -24,11 +31,18 @@ function opravneni(): Array<{ popisek: string; hodnota: string }> {
   ].slice(0, 4);
 }
 
-const DISCORD: ReadonlyArray<{ id: "vyprava" | "dulezite" | "souhrn"; nazev: string; popis: string }> = [
-  { id: "vyprava", nazev: "Nová výprava", popis: "Zpráva do kanálu při založení výpravy." },
-  { id: "dulezite", nazev: "Důležitá oznámení", popis: "Sraz, uzávěrka, zrušení." },
-  { id: "souhrn", nazev: "Denní souhrn", popis: "Jeden přehled ráno." },
+const DISCORD: ReadonlyArray<{ id: keyof DiscordNastaveni; nazev: string; popis: string }> = [
+  { id: "novaVyprava", nazev: "Nová výprava", popis: "Při založení výpravy, s termínem, srazem a odkazem." },
+  { id: "zmenaVypravy", nazev: "Změna výpravy", popis: "Když se změní název, termín nebo sraz." },
+  { id: "zrusenaVyprava", nazev: "Zrušená výprava", popis: "Když se smaže výprava, která ještě neproběhla." },
+  { id: "oznameni", nazev: "Oznámení", popis: "Ruční zpráva od správce výprav." },
 ];
+
+const TON_STAVU = {
+  ok: "bg-smrk",
+  varovani: "bg-okr",
+  chyba: "bg-akcent",
+} as const;
 
 /**
  * Nastavení podle ExApp.pen: oprávnění (jen ke čtení, platí guardy serveru),
@@ -36,9 +50,32 @@ const DISCORD: ReadonlyArray<{ id: "vyprava" | "dulezite" | "souhrn"; nazev: str
  */
 export default function NastaveniPage(): JSX.Element {
   const { user } = useAuth();
+  const jeAdmin = user?.isAdmin === true || user?.isSuperadmin === true;
   const [hlaska, setHlaska] = useState<string | null>(null);
-  const [discord, setDiscord] = useState({ vyprava: true, dulezite: true, souhrn: false });
+  const [discordStav, setDiscordStav] = useState<DiscordNastaveniResponse | null>(null);
+  const [discord, setDiscord] = useState<DiscordNastaveni | null>(null);
+  const [discordChyba, setDiscordChyba] = useState<string | null>(null);
+  const [uklada, setUklada] = useState(false);
+  const [testuje, setTestuje] = useState(false);
+  const [testHlaska, setTestHlaska] = useState<string | null>(null);
   const [spravci, setSpravci] = useState<UserListItem[]>([]);
+
+  useEffect(() => {
+    if (!jeAdmin) return;
+    let zije = true;
+    void nactiDiscordNastaveni().then((vysledek) => {
+      if (!zije) return;
+      if (!vysledek.ok) {
+        setDiscordChyba(vysledek.chyba);
+        return;
+      }
+      setDiscordStav(vysledek.data);
+      setDiscord(vysledek.data.nastaveni);
+    });
+    return () => {
+      zije = false;
+    };
+  }, [jeAdmin]);
 
   useEffect(() => {
     let zije = true;
@@ -53,8 +90,34 @@ export default function NastaveniPage(): JSX.Element {
 
   function naUlozit(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
-    setHlaska("Tyhle volby se zatím neukládají.");
+    if (discord === null || uklada) return;
+    setUklada(true);
+    setHlaska(null);
+    void ulozDiscordNastaveni(discord).then((vysledek) => {
+      setUklada(false);
+      if (!vysledek.ok) {
+        setHlaska(vysledek.chyba);
+        return;
+      }
+      setDiscordStav(vysledek.data);
+      setDiscord(vysledek.data.nastaveni);
+      setHlaska("Uloženo.");
+    });
   }
+
+  function naZkusebniZpravu(): void {
+    if (testuje) return;
+    setTestuje(true);
+    setTestHlaska(null);
+    void posliZkusebniZpravu().then(async (vysledek) => {
+      setTestuje(false);
+      setTestHlaska(vysledek.ok ? "Zkušební zpráva odešla, mrkni do kanálu." : vysledek.chyba);
+      const obnova = await nactiDiscordNastaveni();
+      if (obnova.ok) setDiscordStav(obnova.data);
+    });
+  }
+
+  const stav = discordStav === null ? null : popisStavuDiscordu(discordStav.webhook, discordStav.posledniOdeslani);
 
   return (
     <main className="mx-auto w-full max-w-[46rem] px-5 pb-6 pt-4 sm:px-6 sm:pt-8 min-[90rem]:max-w-none min-[90rem]:px-10 min-[90rem]:pb-14 min-[90rem]:pt-11">
@@ -62,14 +125,12 @@ export default function NastaveniPage(): JSX.Element {
       <ZpetPocitac zpet="/vypravy" popisek="Zpět" />
       <div className="hidden items-end justify-between min-[90rem]:flex">
         <h1 className="font-display text-[46px] font-bold leading-[45px] tracking-[-1.4px] text-inkoust">Nastavení</h1>
-        <button
-          type="submit"
-          form="nastaveni-form"
-          className={TLACITKO_PRIMARNI}
-        >
-          <Ikona nazev="check" className="size-4" />
-          Uložit změny
-        </button>
+        {jeAdmin ? (
+          <button type="submit" form="nastaveni-form" disabled={uklada || discord === null} className={TLACITKO_PRIMARNI}>
+            <Ikona nazev="check" className="size-4" />
+            {uklada ? "Ukládám…" : "Uložit změny"}
+          </button>
+        ) : null}
       </div>
 
       <form
@@ -99,42 +160,73 @@ export default function NastaveniPage(): JSX.Element {
             </ul>
           </section>
 
-          <section aria-labelledby="nastaveni-discord" className="flex flex-col gap-5 min-[90rem]:gap-0 min-[90rem]:overflow-hidden min-[90rem]:rounded-2xl min-[90rem]:border min-[90rem]:border-linka min-[90rem]:bg-povrch min-[90rem]:shadow-denik">
-            <div className="flex items-center justify-between min-[90rem]:border-b min-[90rem]:border-linka min-[90rem]:px-5 min-[90rem]:py-4">
-              <div className="flex items-center gap-[9px]">
+          {jeAdmin ? (
+            <section aria-labelledby="nastaveni-discord" className="flex flex-col gap-3 min-[90rem]:gap-0 min-[90rem]:overflow-hidden min-[90rem]:rounded-2xl min-[90rem]:border min-[90rem]:border-linka min-[90rem]:bg-povrch min-[90rem]:shadow-denik">
+              <div className="flex items-center justify-between min-[90rem]:border-b min-[90rem]:border-linka min-[90rem]:px-5 min-[90rem]:py-4">
                 <h2 id="nastaveni-discord" className="font-display text-lg font-bold text-inkoust min-[90rem]:text-[17px] min-[90rem]:tracking-[-0.3px]">
-                  Discord oznámení
+                  Discord
                 </h2>
+                <Link
+                  to="/oznameni"
+                  className="inline-flex min-h-11 items-center gap-1.5 text-[13px] font-semibold text-smrk underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-smrk"
+                >
+                  <Ikona nazev="megaphone" className="size-4" />
+                  Napsat oznámení
+                </Link>
               </div>
-              <span className="hidden text-xs font-medium text-ink-3 min-[90rem]:inline">#oznameni</span>
-            </div>
-            <div className="flex flex-col gap-2.5 rounded-2xl border border-linka bg-povrch p-4 shadow-jemny min-[90rem]:hidden">
-              <div className="flex items-center justify-between">
-                <span className="text-[14.5px] font-semibold text-inkoust">#oznameni</span>
+
+              <div className="overflow-hidden rounded-2xl border border-linka bg-povrch shadow-jemny min-[90rem]:rounded-none min-[90rem]:border-0 min-[90rem]:shadow-none">
+                {stav !== null ? (
+                  <p role="status" className="flex items-start gap-2.5 border-b border-linka px-4 py-3 text-[13px] text-mech min-[90rem]:px-5">
+                    <span aria-hidden="true" className={`mt-[5px] size-2 shrink-0 rounded-full ${TON_STAVU[stav.ton]}`} />
+                    {stav.text}
+                  </p>
+                ) : null}
+                {discordChyba !== null ? (
+                  <p role="alert" className="px-4 py-3 text-[13px] font-semibold text-red-800 min-[90rem]:px-5">{discordChyba}</p>
+                ) : discord === null ? (
+                  <p className="px-4 py-3 text-[13px] text-mech min-[90rem]:px-5">Načítám…</p>
+                ) : (
+                  <ul className="m-0 list-none divide-y divide-linka p-0">
+                    {DISCORD.map((polozka) => (
+                      <li key={polozka.id} className="flex items-center gap-4 px-4 py-1 min-[90rem]:px-5">
+                        <span className="flex min-w-0 flex-1 flex-col gap-0.5 py-[11px]">
+                          <span className="text-[14.5px] font-semibold text-inkoust min-[90rem]:text-[13.5px]">{polozka.nazev}</span>
+                          <span className="text-[12.5px] text-mech min-[90rem]:text-[11.5px] min-[90rem]:text-ink-3">{polozka.popis}</span>
+                        </span>
+                        <Prepinac
+                          zapnuto={discord[polozka.id]}
+                          disabled={uklada}
+                          onZmena={(zapnuto) => setDiscord((pred) => (pred === null ? pred : { ...pred, [polozka.id]: zapnuto }))}
+                          popisek={`Discord: ${polozka.nazev}`}
+                        />
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <div className="flex flex-col gap-2 border-t border-linka bg-zahlavi px-4 py-3.5 min-[90rem]:flex-row min-[90rem]:items-center min-[90rem]:justify-between min-[90rem]:px-5">
+                  <p className="flex items-center gap-2 text-[12px] text-ink-3">
+                    <Ikona nazev="lock" className="size-3.5" />
+                    Webhook je uložený jen na serveru.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={naZkusebniZpravu}
+                    disabled={testuje || discordStav?.webhook !== "nastaveny"}
+                    className={`${TLACITKO_SEKUNDARNI} !h-11 text-[13px]`}
+                  >
+                    <Ikona nazev="send" className="size-4" />
+                    {testuje ? "Posílám…" : "Poslat zkušební zprávu"}
+                  </button>
+                </div>
+                {testHlaska !== null ? (
+                  <p role="status" className="border-t border-linka px-4 py-3 text-[13px] text-mech min-[90rem]:px-5">
+                    {testHlaska}
+                  </p>
+                ) : null}
               </div>
-              <p className="text-[13px] text-mech">Nová výprava — zpráva do kanálu při založení.</p>
-              <p className="text-[13px] text-mech">Důležitá oznámení — sraz, uzávěrka, zrušení.</p>
-            </div>
-            <ul className="m-0 hidden list-none divide-y divide-linka p-0 min-[90rem]:block">
-              {DISCORD.map((polozka) => (
-                <li key={polozka.id} className="flex items-center gap-4 px-5 py-1">
-                  <span className="flex min-w-0 flex-1 flex-col gap-0.5 py-[11px]">
-                    <span className="text-[13.5px] font-semibold text-inkoust">{polozka.nazev}</span>
-                    <span className="text-[11.5px] text-ink-3">{polozka.popis}</span>
-                  </span>
-                  <Prepinac
-                    zapnuto={discord[polozka.id]}
-                    onZmena={(zapnuto) => setDiscord((pred) => ({ ...pred, [polozka.id]: zapnuto }))}
-                    popisek={`Discord: ${polozka.nazev}`}
-                  />
-                </li>
-              ))}
-            </ul>
-            <p className="hidden items-center gap-2 border-t border-linka bg-zahlavi px-5 py-3.5 text-[11.5px] text-ink-3 min-[90rem]:flex">
-              <Ikona nazev="lock" className="size-3.5" />
-              Webhook je uložený jen na serveru.
-            </p>
-          </section>
+            </section>
+          ) : null}
         </div>
 
         {spravci.length > 0 ? (
@@ -171,9 +263,11 @@ export default function NastaveniPage(): JSX.Element {
           </p>
         ) : null}
 
-        <button type="submit" className={`${TLACITKO_PRIMARNI} w-full min-[90rem]:hidden`}>
-          Uložit změny
-        </button>
+        {jeAdmin ? (
+          <button type="submit" disabled={uklada || discord === null} className={`${TLACITKO_PRIMARNI} w-full min-[90rem]:hidden`}>
+            {uklada ? "Ukládám…" : "Uložit změny"}
+          </button>
+        ) : null}
       </form>
     </main>
   );

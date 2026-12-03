@@ -239,6 +239,22 @@ export type {
   VytvoritOznameniRequest,
   VytvoritOznameniResponse,
 } from "./api-typy/oznameni";
+export type {
+  DruhDiscordZpravy,
+  DiscordNastaveni,
+  StavDiscordWebhooku,
+  DiscordPosledniOdeslani,
+  DiscordNastaveniResponse,
+  UpravitDiscordNastaveniRequest,
+  DiscordTestResponse,
+} from "./api-typy/discord";
+export {
+  DISCORD_NASTAVENI_PATH,
+  DISCORD_TEST_PATH,
+  VYCHOZI_DISCORD_NASTAVENI,
+  KLICE_DISCORD_NASTAVENI,
+  jeDiscordNastaveniOdpoved,
+} from "./api-typy/discord";
 export {
   OZNAMENI_PATH,
   PRISTUP_OZNAMENI,

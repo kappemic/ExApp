@@ -1,12 +1,17 @@
 import { ctiEnv } from "./prostredi";
+import type {
+  DiscordPosledniOdeslani,
+  DruhDiscordZpravy,
+  StavDiscordWebhooku,
+} from "../../src/shared/api-types";
 /**
  * server/src/discord.ts — Discord webhook (jen server).
  *
  * Embedy přes příchozí webhook Discordu: nová výprava, změna názvu,
  * termínu nebo srazu, zrušená výprava a oznámení (to skládá route).
  * Čisté funkce bez DB:
- * - `sestavEmbedNovaVyprava` — složí embed (title / description / color /
- *   fields datum + sraz + odkaz), vše ořezané a nikdy prázdné.
+ * - `sestav*` — složí embed (titulek s odkazem, popis, barva, pole),
+ *   vše ořezané a nikdy prázdné.
  * - `posliDiscordEmbed` — fire-and-forget POST s timeoutem; chyby se
  *   spolknou, aby nikdy neblokovaly request aplikace (funkce nikdy
  *   nevyhodí výjimku, jen se tiše vrátí).
@@ -44,7 +49,21 @@ export interface DiscordEmbed {
   description: string;
   color: number;
   fields: DiscordEmbedField[];
+  /** Odkaz z titulku (celý titulek je pak klikací). */
+  url?: string;
+  /** ISO čas, Discord ho ukáže v patičce. */
+  timestamp?: string;
+  footer?: { text: string };
 }
+
+/** Jméno odesílatele ve zprávě, nezávisle na názvu webhooku v Discordu. */
+export const DISCORD_JMENO_ODESILATELE = "ExApp";
+
+/** Modrá značka oznámení. */
+export const DISCORD_BARVA_OZNAMENI = 0x3b82f6;
+
+/** Fialová značka zkušební zprávy. */
+export const DISCORD_BARVA_TEST = 0x8b5cf6;
 
 /** Oranžová značka změny termínu, srazu nebo názvu. */
 export const DISCORD_BARVA_ZMENA_VYPRAVY = 0xf59e0b;
@@ -60,6 +79,8 @@ export interface NovaVypravaProDiscord {
   sraz: string;
   popis?: string;
   odkaz?: string;
+  /** 0 = bez omezení; chybí-li, pole Míst se vynechá. */
+  kapacitaCelkem?: number;
 }
 
 /** Pole výpravy, jehož změnu má smysl hlásit účastníkům. */
@@ -99,6 +120,22 @@ export function formatujTerminProDiscord(
     return od;
   }
   return `${od} – ${formatujDatumProDiscord(doCisty)}`;
+}
+
+/** Počet dní výpravy včetně krajních (jednodenní = 1). Neplatné vstupy = 1. */
+export function pocetDniVypravy(datum: string, datumDo?: string | null): number {
+  const od = Date.parse(`${datum.trim().slice(0, 10)}T00:00:00Z`);
+  const doCisty = (datumDo ?? "").trim();
+  if (Number.isNaN(od) || doCisty.length === 0) return 1;
+  const konec = Date.parse(`${doCisty.slice(0, 10)}T00:00:00Z`);
+  if (Number.isNaN(konec) || konec < od) return 1;
+  return Math.round((konec - od) / 86_400_000) + 1;
+}
+
+/** "2 dny", "5 dní". */
+export function popisDni(pocet: number): string {
+  if (pocet >= 2 && pocet <= 4) return `${String(pocet)} dny`;
+  return `${String(pocet)} dní`;
 }
 
 /**
@@ -217,32 +254,48 @@ function neprazdny(text: string, nahrada: string): string {
   return cisty.length > 0 ? cisty : nahrada;
 }
 
+function sOdkazem(embed: DiscordEmbed, odkaz: string | undefined): DiscordEmbed {
+  const cisty = (odkaz ?? "").trim();
+  return cisty.length > 0 ? { ...embed, url: cisty } : embed;
+}
+
 /**
  * Složí embed o nové výpravě. Vstupy ořeže; chybějící popis nahradí
- * pozvánkou, chybějící odkaz pomlčkou (Discord nesmí dostat prázdné value).
+ * pozvánkou (Discord nesmí dostat prázdné value). Odkaz je v titulku.
  */
 export function sestavEmbedNovaVyprava(
   vstup: NovaVypravaProDiscord,
 ): DiscordEmbed {
   const nazev = neprazdny(vstup.nazev, "Nová výprava");
-  const datum = neprazdny(formatujTerminProDiscord(vstup.datum, vstup.datumDo), "—");
+  const dni = pocetDniVypravy(vstup.datum, vstup.datumDo);
+  const termin = formatujTerminProDiscord(vstup.datum, vstup.datumDo);
+  const datum = neprazdny(dni > 1 ? `${termin} (${popisDni(dni)})` : termin, "—");
   const sraz = neprazdny(vstup.sraz, "—");
-  const odkaz = neprazdny(vstup.odkaz ?? "", "—");
   const popisVstup = (vstup.popis ?? "").trim();
   const popis =
     popisVstup.length > 0
       ? orizni(popisVstup, MAX_DELKA_POPISU)
       : `Nová výprava „${nazev}“ — přihlas se v aplikaci.`;
-  return {
-    title: orizni(`Nová výprava: ${nazev}`, MAX_DELKA_TITULKU),
-    description: popis,
-    color: DISCORD_BARVA_NOVA_VYPRAVA,
-    fields: [
-      { name: "Datum", value: orizni(datum, MAX_DELKA_POLE), inline: true },
-      { name: "Sraz", value: orizni(sraz, MAX_DELKA_POLE), inline: true },
-      { name: "Odkaz", value: orizni(odkaz, MAX_DELKA_POLE) },
-    ],
-  };
+  const fields: DiscordEmbedField[] = [
+    { name: "Datum", value: orizni(datum, MAX_DELKA_POLE), inline: true },
+    { name: "Sraz", value: orizni(sraz, MAX_DELKA_POLE), inline: true },
+  ];
+  if (vstup.kapacitaCelkem !== undefined) {
+    fields.push({
+      name: "Míst",
+      value: vstup.kapacitaCelkem > 0 ? String(vstup.kapacitaCelkem) : "bez omezení",
+      inline: true,
+    });
+  }
+  return sOdkazem(
+    {
+      title: orizni(`Nová výprava: ${nazev}`, MAX_DELKA_TITULKU),
+      description: popis,
+      color: DISCORD_BARVA_NOVA_VYPRAVA,
+      fields,
+    },
+    vstup.odkaz,
+  );
 }
 
 /** Embed o změně názvu, termínu nebo srazu. Každá změna je jedno pole. */
@@ -259,16 +312,15 @@ export function sestavEmbedZmenaVypravy(vstup: {
       MAX_DELKA_POLE,
     ),
   }));
-  const odkaz = (vstup.odkaz ?? "").trim();
-  if (odkaz.length > 0) {
-    fields.push({ name: "Odkaz", value: orizni(odkaz, MAX_DELKA_POLE) });
-  }
-  return {
-    title: orizni(`Změna výpravy: ${nazev}`, MAX_DELKA_TITULKU),
-    description: "Zkontroluj, jestli ti nový plán pořád sedí.",
-    color: DISCORD_BARVA_ZMENA_VYPRAVY,
-    fields,
-  };
+  return sOdkazem(
+    {
+      title: orizni(`Změna výpravy: ${nazev}`, MAX_DELKA_TITULKU),
+      description: "Zkontroluj, jestli ti nový plán pořád sedí.",
+      color: DISCORD_BARVA_ZMENA_VYPRAVY,
+      fields,
+    },
+    vstup.odkaz,
+  );
 }
 
 /** Embed o zrušené výpravě (smazané před jejím koncem). */
@@ -287,6 +339,100 @@ export function sestavEmbedZrusenaVyprava(vstup: {
   };
 }
 
+/** Ruční oznámení. Autor jde do patičky, aby bylo jasné, kdo ho poslal. */
+export function sestavEmbedOznameni(vstup: {
+  nazev: string;
+  text: string;
+  autor?: string;
+}): DiscordEmbed {
+  const autor = (vstup.autor ?? "").trim();
+  return {
+    title: orizni(`Oznámení: ${neprazdny(vstup.nazev, "Oznámení")}`, MAX_DELKA_TITULKU),
+    description: neprazdny(vstup.text, "—").slice(0, MAX_DELKA_POPISU),
+    color: DISCORD_BARVA_OZNAMENI,
+    fields: [],
+    ...(autor.length > 0 ? { footer: { text: `${DISCORD_JMENO_ODESILATELE} · ${autor}` } } : {}),
+  };
+}
+
+/** Zkušební zpráva z Nastavení. */
+export function sestavEmbedTest(autor: string): DiscordEmbed {
+  return {
+    title: "Zkušební zpráva z ExApp",
+    description: "Napojení na Discord funguje. Tuhle zprávu můžeš smazat.",
+    color: DISCORD_BARVA_TEST,
+    fields: [],
+    footer: { text: `${DISCORD_JMENO_ODESILATELE} · ${neprazdny(autor, "admin")}` },
+  };
+}
+
+/** Doplní patičku a čas, pokud je embed nemá. */
+export function doplnPaticku(embed: DiscordEmbed, ted: Date = new Date()): DiscordEmbed {
+  return {
+    ...embed,
+    footer: embed.footer ?? { text: DISCORD_JMENO_ODESILATELE },
+    timestamp: embed.timestamp ?? ted.toISOString(),
+  };
+}
+
+/** Tělo webhooku: jméno a ikona odesílatele plus jeden embed. */
+export function sestavTeloWebhooku(
+  embed: DiscordEmbed,
+  verejnaAdresa: string | null,
+): { username: string; avatar_url?: string; embeds: DiscordEmbed[] } {
+  return {
+    username: DISCORD_JMENO_ODESILATELE,
+    ...(verejnaAdresa !== null ? { avatar_url: `${verejnaAdresa}/icons/icon-192.png` } : {}),
+    embeds: [doplnPaticku(embed)],
+  };
+}
+
+/** Stav webhooku pro Nastavení (bez URL). */
+export function stavDiscordWebhooku(url: string = ctiDiscordWebhookUrl()): StavDiscordWebhooku {
+  if (url.trim().length === 0) return "chybi";
+  return jePlatnyDiscordWebhookUrl(url) ? "nastaveny" : "neplatny";
+}
+
+let posledni: DiscordPosledniOdeslani | null = null;
+
+/** Poslední pokus o odeslání od startu procesu (po nasazení se vynuluje). */
+export function posledniDiscordOdeslani(): DiscordPosledniOdeslani | null {
+  return posledni;
+}
+
+export function zaznamenejDiscordOdeslani(druh: DruhDiscordZpravy, ok: boolean, ted: Date = new Date()): void {
+  posledni = { kdy: ted.toISOString(), druh, ok };
+}
+
+export type VysledekDiscordOdeslani = "preskoceno" | "odeslano" | "selhalo";
+
+/**
+ * Pošle embed a řekne, jak to dopadlo. Bez platné URL nic neposílá.
+ * Nikdy nevyhodí výjimku. Druhý parametr je jen pro testy.
+ */
+export async function odesliDiscordZpravu(
+  embed: DiscordEmbed,
+  webhookUrl?: string,
+): Promise<VysledekDiscordOdeslani> {
+  const cil = (webhookUrl ?? ctiDiscordWebhookUrl()).trim();
+  if (!jePlatnyDiscordWebhookUrl(cil)) return "preskoceno";
+  const rizeni = new AbortController();
+  const casovac = setTimeout(() => rizeni.abort(), DISCORD_FETCH_TIMEOUT_MS);
+  try {
+    const odpoved = await fetch(cil, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(sestavTeloWebhooku(embed, ctiVerejnouAdresuAplikace())),
+      signal: rizeni.signal,
+    });
+    return odpoved.ok ? "odeslano" : "selhalo";
+  } catch {
+    return "selhalo";
+  } finally {
+    clearTimeout(casovac);
+  }
+}
+
 /**
  * Pošle embed na webhook (fire-and-forget). Bez nastavené či neplatné URL
  * je to no-op (žádný fetch). Timeout hlídá AbortController; síťovou chybu
@@ -297,20 +443,5 @@ export async function posliDiscordEmbed(
   embed: DiscordEmbed,
   webhookUrl?: string,
 ): Promise<void> {
-  const cil = (webhookUrl ?? ctiDiscordWebhookUrl()).trim();
-  if (!jePlatnyDiscordWebhookUrl(cil)) return;
-  const rizeni = new AbortController();
-  const casovac = setTimeout(() => rizeni.abort(), DISCORD_FETCH_TIMEOUT_MS);
-  try {
-    await fetch(cil, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ embeds: [embed] }),
-      signal: rizeni.signal,
-    });
-  } catch {
-    return;
-  } finally {
-    clearTimeout(casovac);
-  }
+  await odesliDiscordZpravu(embed, webhookUrl);
 }

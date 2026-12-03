@@ -1,6 +1,7 @@
 import Ikona from "../Ikona";
 import PoleFotek from "../fotky/PoleFotek";
 import { OBLAST_FORMULARE, POLE_STRANKY, POPISEK_POLE } from "../formular-tridy";
+import Prepinac from "../Prepinac";
 import { useEffect, useId, useState, type FormEvent, type JSX } from "react";
 import {
   VALIDACE,
@@ -375,6 +376,7 @@ export default function ExpeditionForm({
     vychozi?.kapacitaCelkem !== undefined ? String(vychozi.kapacitaCelkem) : "",
   );
   const [chyby, setChyby] = useState<ChybyExpedice>({});
+  const [oznamitNaDiscordu, setOznamitNaDiscordu] = useState<boolean>(true);
   const [odeslano, setOdeslano] = useState<boolean>(false);
   const [snimkyTam, setSnimkyTam] = useState<File[]>([]);
   const [snimkyZpet, setSnimkyZpet] = useState<File[]>([]);
@@ -428,6 +430,7 @@ export default function ExpeditionForm({
       popis: vysledek.hodnoty.popis,
       trasaOdkaz: vysledek.hodnoty.trasaOdkaz,
       kapacitaCelkem: vysledek.hodnoty.kapacitaCelkem,
+      ...(oznamitNaDiscordu ? {} : { oznamitNaDiscordu: false }),
     };
     onSubmit(payload, { tam: snimkyTam, zpet: snimkyZpet });
   }
@@ -740,6 +743,27 @@ export default function ExpeditionForm({
             {chybaSnimku}
           </p>
         )}
+        </section>
+
+        <section aria-label="Discord" className={SKUPINA}>
+          <div className="flex items-center gap-4">
+            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <span id={`${zaklad}-discord`} className="text-[14.5px] font-semibold text-inkoust min-[90rem]:text-[13.5px]">
+                {vychozi === null || vychozi === undefined ? "Oznámit na Discordu" : "Oznámit změnu na Discordu"}
+              </span>
+              <span className="text-[12.5px] text-mech min-[90rem]:text-[11.5px] min-[90rem]:text-ink-3">
+                {vychozi === null || vychozi === undefined
+                  ? "Klub dostane zprávu s termínem, srazem a odkazem."
+                  : "Jen když se změní název, termín nebo sraz."}
+              </span>
+            </span>
+            <Prepinac
+              zapnuto={oznamitNaDiscordu}
+              disabled={odesilaSe}
+              onZmena={setOznamitNaDiscordu}
+              popisek={vychozi === null || vychozi === undefined ? "Oznámit na Discordu" : "Oznámit změnu na Discordu"}
+            />
+          </div>
         </section>
       </div>
 

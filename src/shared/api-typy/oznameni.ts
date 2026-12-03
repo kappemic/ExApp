@@ -31,6 +31,8 @@ export interface VytvoritOznameniRequest {
 /** Úspěch → 201. Samotný text už je na Discordu, server nic neukládá. */
 export interface VytvoritOznameniResponse {
   ok: true;
+  /** false = oznámení jsou v Nastavení vypnutá nebo chybí webhook, na Discord nic nejde. */
+  naDiscord?: boolean;
 }
 
 /** Hranice oznámení: zápis jen dual-guard (ADMIN nebo aktivní člen). */

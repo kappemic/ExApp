@@ -336,6 +336,8 @@ export const HTTP_STATUS_PRO_KOD: Record<ApiErrorCode, number> = {
   MOC_POZADAVKU: 429,
   PISEN_UZ_JE: 409,
   PUSH_NENI_NASTAVENY: 503,
+  DISCORD_NENI_NASTAVENY: 503,
+  DISCORD_NEDORUCENO: 502,
   VNITRNI_CHYBA: 500,
 } as const;
 
@@ -477,6 +479,8 @@ export interface VytvoritExpediciRequest {
   trasaOdkaz?: string;
   /** 0–100, 0 = bez omezení (prázdné se normalizuje na 0). */
   kapacitaCelkem: number;
+  /** false = neposílat zprávu na Discord. Chybí → posílá se. */
+  oznamitNaDiscordu?: boolean;
 }
 
 export interface VytvoritExpediciResponse {
@@ -498,6 +502,8 @@ export interface UpravitExpediciRequest {
   popis?: string;
   trasaOdkaz?: string;
   kapacitaCelkem?: number;
+  /** false = změnu neoznamovat na Discordu. Není to sloupec. */
+  oznamitNaDiscordu?: boolean;
 }
 
 export interface UpravitExpediciResponse {

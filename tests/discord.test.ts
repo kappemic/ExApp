@@ -22,8 +22,15 @@ import {
   jePlatnyDiscordWebhookUrl,
   posliDiscordEmbed,
   sestavEmbedNovaVyprava,
+  doplnPaticku,
   formatujTerminProDiscord,
   maSmyslHlasitVypravu,
+  odesliDiscordZpravu,
+  pocetDniVypravy,
+  popisDni,
+  sestavEmbedOznameni,
+  sestavTeloWebhooku,
+  stavDiscordWebhooku,
   odkazNaVypravu,
   rozdilVypravyProDiscord,
   sestavEmbedZmenaVypravy,
@@ -82,24 +89,31 @@ describe("sestavEmbedNovaVyprava (čistý tvar embedu)", () => {
     expect(embed.color).toBe(0x22c55e);
   });
 
-  it("fields nesou datum + sraz + odkaz", () => {
+  it("fields nesou datum + sraz, odkaz je v titulku", () => {
     const embed = sestavEmbedNovaVyprava(UKAZKOVA_VYPRAVA);
     const podleJmena = new Map(embed.fields.map((pole) => [pole.name, pole.value]));
     expect(podleJmena.get("Datum")).toBe("18. 10. 2026");
     expect(podleJmena.get("Sraz")).toBe("Praha, Hlavní nádraží 7:30");
-    expect(podleJmena.get("Odkaz")).toBe(
-      "https://exapp.example.cz/vypravy/sumava-modrava",
-    );
+    expect(podleJmena.has("Odkaz")).toBe(false);
+    expect(embed.url).toBe("https://exapp.example.cz/vypravy/sumava-modrava");
   });
 
-  it("chybějící odkaz má pomlčku (Discord nesmí dostat prázdné value)", () => {
+  it("bez odkazu nemá embed url ani prázdné pole", () => {
     const embed = sestavEmbedNovaVyprava({
       nazev: "Brdy",
       datum: "2026-10-19",
       sraz: "Zličín 8:00",
     });
-    const odkaz = embed.fields.find((pole) => pole.name === "Odkaz");
-    expect(odkaz?.value.trim().length).toBeGreaterThan(0);
+    expect(embed.url).toBeUndefined();
+    expect(embed.fields.every((pole) => pole.value.trim().length > 0)).toBe(true);
+  });
+
+  it("kapacita jde do pole Míst, nula je bez omezení", () => {
+    const s12 = sestavEmbedNovaVyprava({ ...UKAZKOVA_VYPRAVA, kapacitaCelkem: 12 });
+    expect(s12.fields.find((pole) => pole.name === "Míst")?.value).toBe("12");
+    const bez = sestavEmbedNovaVyprava({ ...UKAZKOVA_VYPRAVA, kapacitaCelkem: 0 });
+    expect(bez.fields.find((pole) => pole.name === "Míst")?.value).toBe("bez omezení");
+    expect(sestavEmbedNovaVyprava(UKAZKOVA_VYPRAVA).fields.some((pole) => pole.name === "Míst")).toBe(false);
   });
 
   it("ořeže mezery kolem vstupů", () => {
@@ -320,7 +334,7 @@ describe("termín a odkaz v embedu", () => {
   it("nová vícedenní výprava nese rozsah v poli Datum", () => {
     const embed = sestavEmbedNovaVyprava({ ...UKAZKOVA_VYPRAVA, datumDo: "2026-10-19" });
     const datum = embed.fields.find((pole) => pole.name === "Datum");
-    expect(datum?.value).toBe("18. 10. 2026 – 19. 10. 2026");
+    expect(datum?.value).toBe("18. 10. 2026 – 19. 10. 2026 (2 dny)");
   });
 
   it("veřejná adresa: https z CLIENT_URL mimo localhost, jinak Railway", () => {
@@ -364,7 +378,8 @@ describe("změna a zrušení výpravy", () => {
     });
     expect(embed.title).toBe("Změna výpravy: Brdy");
     expect(embed.color).toBe(0xf59e0b);
-    expect(embed.fields.map((pole) => pole.name)).toEqual(["Sraz", "Odkaz"]);
+    expect(embed.fields.map((pole) => pole.name)).toEqual(["Sraz"]);
+    expect(embed.url).toBe("https://klub.example.cz/vypravy/brdy");
     expect(embed.fields[0]?.value).toContain("Zličín 9:00");
   });
 
@@ -381,5 +396,53 @@ describe("změna a zrušení výpravy", () => {
     expect(maSmyslHlasitVypravu({ stav: "volno", datum: "2026-10-16", datumDo: "2026-10-18" }, dnes)).toBe(true);
     expect(maSmyslHlasitVypravu({ stav: "volno", datum: "2026-10-17", datumDo: null }, dnes)).toBe(false);
     expect(maSmyslHlasitVypravu({ stav: "proběhlá", datum: "2026-10-20", datumDo: null }, dnes)).toBe(false);
+  });
+});
+
+describe("oznámení, patička a tělo webhooku", () => {
+  it("počet dní a české tvary", () => {
+    expect(pocetDniVypravy("2026-10-18")).toBe(1);
+    expect(pocetDniVypravy("2026-10-18", "2026-10-20")).toBe(3);
+    expect(pocetDniVypravy("2026-10-18", "2026-10-10")).toBe(1);
+    expect(popisDni(2)).toBe("2 dny");
+    expect(popisDni(5)).toBe("5 dní");
+  });
+
+  it("oznámení je modré a autor je v patičce", () => {
+    const embed = sestavEmbedOznameni({ nazev: "Schůzka", text: "Ve čtvrtek u Ládví.", autor: "Jana Nováková" });
+    expect(embed.title).toBe("Oznámení: Schůzka");
+    expect(embed.color).toBe(0x3b82f6);
+    expect(embed.footer?.text).toBe("ExApp · Jana Nováková");
+  });
+
+  it("doplní patičku a čas, vlastní patičku nepřepíše", () => {
+    const ted = new Date("2026-12-03T10:00:00Z");
+    const embed = doplnPaticku(sestavEmbedNovaVyprava(UKAZKOVA_VYPRAVA), ted);
+    expect(embed.footer?.text).toBe("ExApp");
+    expect(embed.timestamp).toBe("2026-12-03T10:00:00.000Z");
+    const oznameni = doplnPaticku(sestavEmbedOznameni({ nazev: "A b c", text: "x", autor: "Jana" }), ted);
+    expect(oznameni.footer?.text).toBe("ExApp · Jana");
+  });
+
+  it("tělo nese jméno ExApp a ikonu jen s veřejnou adresou", () => {
+    const s = sestavTeloWebhooku(sestavEmbedNovaVyprava(UKAZKOVA_VYPRAVA), "https://klub.example.cz");
+    expect(s.username).toBe("ExApp");
+    expect(s.avatar_url).toBe("https://klub.example.cz/icons/icon-192.png");
+    expect(sestavTeloWebhooku(sestavEmbedNovaVyprava(UKAZKOVA_VYPRAVA), null).avatar_url).toBeUndefined();
+  });
+
+  it("stav webhooku bez prozrazení URL", () => {
+    expect(stavDiscordWebhooku("")).toBe("chybi");
+    expect(stavDiscordWebhooku("https://evil.example.cz/x")).toBe("neplatny");
+    expect(stavDiscordWebhooku(PLATNY_WEBHOOK)).toBe("nastaveny");
+  });
+
+  it("odesliDiscordZpravu rozliší odesláno, selhalo a přeskočeno", async () => {
+    vi.stubGlobal("fetch", async () => new Response(null, { status: 204 }));
+    await expect(odesliDiscordZpravu(sestavEmbedNovaVyprava(UKAZKOVA_VYPRAVA), PLATNY_WEBHOOK)).resolves.toBe("odeslano");
+    vi.stubGlobal("fetch", async () => new Response("x", { status: 404 }));
+    await expect(odesliDiscordZpravu(sestavEmbedNovaVyprava(UKAZKOVA_VYPRAVA), PLATNY_WEBHOOK)).resolves.toBe("selhalo");
+    await expect(odesliDiscordZpravu(sestavEmbedNovaVyprava(UKAZKOVA_VYPRAVA), "")).resolves.toBe("preskoceno");
+    vi.unstubAllGlobals();
   });
 });

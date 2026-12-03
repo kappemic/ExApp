@@ -80,6 +80,10 @@ export type {
 export {
   validujOznameni,
 } from "./validace-domeny/oznameni";
+export {
+  ctiOznamitNaDiscordu,
+  validujDiscordNastaveni,
+} from "./validace-domeny/discord";
 export type {
   CistaZprava,
 } from "./validace-domeny/zpravy";

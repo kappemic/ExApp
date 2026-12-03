@@ -6,6 +6,8 @@
  * v `drizzle/migrations/` (pouze CREATE / ADD IF NOT EXISTS, nikdy DROP).
  */
 export { users } from "./users";
+export { discordNastaveni } from "./discord_nastaveni";
+export type { DiscordNastaveniRow } from "./discord_nastaveni";
 export type { User, NewUser } from "./users";
 export { clenove } from "./clenove";
 export type { ClenRow, NewClenRow } from "./clenove";

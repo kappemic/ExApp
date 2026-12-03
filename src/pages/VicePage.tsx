@@ -20,7 +20,7 @@ const NADPIS_SEKCE = "font-sans text-[11.5px] font-semibold tracking-[0.6px] tex
  * More menu (phone tab). Install prompt is only the browser event.
  */
 export default function VicePage(): JSX.Element {
-  const { user, odhlasit, isAdmin, isSuperadmin } = useAuth();
+  const { user, odhlasit, isAdmin, isSuperadmin, muzeSpravovatVypravy } = useAuth();
   const [sheet, setSheet] = useState<Sheet>(null);
   const [pocetNavrhu, setPocetNavrhu] = useState(0);
 
@@ -104,6 +104,9 @@ export default function VicePage(): JSX.Element {
                 ) : undefined
               }
             />
+          ) : null}
+          {isAdmin || isSuperadmin || muzeSpravovatVypravy ? (
+            <SeznamRadek odkaz="/oznameni" vlevo={<SeznamIkona><Ikona nazev="megaphone" className="size-4" /></SeznamIkona>} nazev={<span className="text-[15px] font-medium">Oznámení na Discord</span>} />
           ) : null}
           <SeznamRadek odkaz="/nastaveni" vlevo={<SeznamIkona><Ikona nazev="settings" className="size-4" /></SeznamIkona>} nazev={<span className="text-[15px] font-medium">Nastavení</span>} />
         </SeznamKarta>

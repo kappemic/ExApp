@@ -21,7 +21,12 @@ Discord **nebylo ověřeno** — vědomě odloženo, neblokuje diskuzi ani guard
 5b. Změnit testovací výpravě datum nebo sraz (`PATCH`) → oranžový embed
    „Změna výpravy: …" s polem za každou změnu. Smazat ji (`DELETE`) →
    červený embed „Zrušená výprava: …". Proběhlé a minulé výpravy se nehlásí.
-5c. Na Railway přidat proměnnou `DISCORD_WEBHOOK_URL` (ostrý kanál) a
+5c. Migrace `0028_discord_nastaveni` (tabulka přepínačů):
+   `npx tsx scripts/migrace-0028-discord-nastaveni.ts`. Bez ní se posílá
+   všechno a uložení přepínačů v Nastavení skončí chybou.
+5d. V Nastavení → Discord tlačítko „Poslat zkušební zprávu", vypnout
+   jeden přepínač a ověřit, že se daný druh zprávy neposílá.
+5e. Na Railway přidat proměnnou `DISCORD_WEBHOOK_URL` (ostrý kanál) a
    redeploy; ověřit jednou novou výpravou.
 6. Úklid: smazat testovací výpravu (`DELETE`, admin) i webhook v Discordu;
    URL z `.env.local` po testu smazat nebo přepsat.

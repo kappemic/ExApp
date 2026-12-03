@@ -7,6 +7,7 @@ import {
   VALIDACNI_ZPRAVY,
   type DochazkovyStatus,
 } from "../../../src/shared/api-types";
+import { ctiOznamitNaDiscordu } from "./discord";
 import type { VysledekValidace, ChybyPoli } from "./spolecne";
 import { ctiString, jeRecord, pridej } from "./spolecne";
 
@@ -225,6 +226,8 @@ export interface CistaNovaExpedice {
   popis: string;
   trasaOdkaz: string;
   kapacitaCelkem: number;
+  /** Chybí-li v požadavku, true. */
+  oznamitNaDiscordu: boolean;
 }
 
 /** Validace POST /api/expeditions — všechna povinná pole najednou. */
@@ -253,6 +256,7 @@ export function validujVytvoreniExpedice(
     chyby,
     ctiString(telo, "kapacitaCelkem"),
   );
+  const oznamitNaDiscordu = ctiOznamitNaDiscordu(telo, chyby);
   if (
     nazev === null ||
     datum === null ||
@@ -275,6 +279,7 @@ export function validujVytvoreniExpedice(
       popis,
       trasaOdkaz,
       kapacitaCelkem,
+      oznamitNaDiscordu,
     },
     chybyPoli: {},
   };
@@ -289,6 +294,8 @@ export interface CistaUpravaExpedice {
   popis?: string;
   trasaOdkaz?: string;
   kapacitaCelkem?: number;
+  /** Chybí-li v požadavku, true. Není to sloupec, jen pokyn pro Discord. */
+  oznamitNaDiscordu?: boolean;
 }
 
 /**
@@ -357,6 +364,9 @@ export function validujUpravuExpedice(
       ctiString(telo, "kapacitaCelkem"),
     );
     if (kapacita !== null) data.kapacitaCelkem = kapacita;
+  }
+  if (Object.hasOwn(telo, "oznamitNaDiscordu")) {
+    data.oznamitNaDiscordu = ctiOznamitNaDiscordu(telo, chyby);
   }
   if (Object.keys(chyby).length > 0) {
     return { uspech: false, data: null, chybyPoli: chyby };

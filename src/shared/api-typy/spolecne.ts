@@ -154,6 +154,8 @@ export type ApiErrorCode =
   | "MOC_POZADAVKU"
   | "PISEN_UZ_JE"
   | "PUSH_NENI_NASTAVENY"
+  | "DISCORD_NENI_NASTAVENY"
+  | "DISCORD_NEDORUCENO"
   | "VNITRNI_CHYBA";
 
 export interface ApiErrorBody {

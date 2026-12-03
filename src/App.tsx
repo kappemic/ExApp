@@ -17,6 +17,7 @@ const AdminClenovePage = lazy(() => import("./pages/AdminClenovePage"));
 const AdminKodyPage = lazy(() => import("./pages/AdminKodyPage"));
 const ClenDetailPage = lazy(() => import("./pages/ClenDetailPage"));
 const NastaveniPage = lazy(() => import("./pages/NastaveniPage"));
+const OznameniPage = lazy(() => import("./pages/OznameniPage"));
 const VicePage = lazy(() => import("./pages/VicePage"));
 const ChatPage = lazy(() => import("./pages/ChatPage"));
 const FotkyPage = lazy(() => import("./pages/FotkyPage"));
@@ -346,6 +347,16 @@ function AppObsah(): JSX.Element {
                 <RequireAuth>
                   <OdlozenaStranka>
                     <NastaveniPage />
+                  </OdlozenaStranka>
+                </RequireAuth>
+              }
+            />
+            <Route
+              path="/oznameni"
+              element={
+                <RequireAuth jenSpravceVyprav>
+                  <OdlozenaStranka>
+                    <OznameniPage />
                   </OdlozenaStranka>
                 </RequireAuth>
               }
