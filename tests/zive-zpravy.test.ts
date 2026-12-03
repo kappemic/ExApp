@@ -229,15 +229,19 @@ describe("živý poll ve zdrojích", () => {
       "src/components/chat/DiskuzeBox.tsx",
     ]) {
       const zdroj: string = ctiZdroj(cesta);
-      const telo: string = zdroj.slice(zdroj.indexOf("async function naSmazat"));
-      const odchod: number = telo.indexOf("oznacOdchod");
-      const cekani: number = telo.indexOf("await smaz");
+      const skryti: string = zdroj.slice(zdroj.indexOf("skryjLokalne:"));
       expect(zdroj.indexOf("odeberZpravu")).toBeGreaterThan(-1);
-      expect(odchod).toBeGreaterThan(-1);
-      expect(cekani).toBeGreaterThan(odchod);
-      expect(telo).toContain("vratZpravu");
-      expect(telo).toContain("oznacOdchod");
+      expect(skryti.slice(0, skryti.indexOf("vratLokalne:"))).toContain("oznacOdchod");
+      expect(skryti.slice(skryti.indexOf("vratLokalne:"), skryti.indexOf("zapomen:"))).toContain("vratZpravu");
     }
+    // "U mě" složí zprávu před voláním serveru, "u všech" ji před ním nahradí náhrobkem.
+    const akce: string = ctiZdroj("src/hooks/useAkceZprav.tsx");
+    const telo: string = akce.slice(akce.indexOf("async function potvrdSmazani"));
+    expect(telo.indexOf("skryjLokalne(")).toBeGreaterThan(-1);
+    expect(telo.indexOf("await Promise.all")).toBeGreaterThan(telo.indexOf("skryjLokalne("));
+    expect(telo.indexOf("naSmazanou")).toBeGreaterThan(-1);
+    expect(telo.indexOf("await smazUVsech")).toBeGreaterThan(telo.indexOf("naSmazanou"));
+    expect(telo).toContain("vratLokalne(");
     const bublina: string = ctiZdroj("src/components/chat/ZpravaBublina.tsx");
     expect(bublina).toContain("grid-rows-[0fr]");
     expect(bublina).toContain("bez-prejeti");

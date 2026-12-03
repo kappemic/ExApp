@@ -440,6 +440,8 @@ export async function nactiPrehledZprav(
         text: radek.text,
         createdAt: radek.createdAt,
         smazanoAt: null,
+        odpovedNaId: null,
+        upravenoAt: null,
       },
       radek.autorId === null ? null : (jmena.get(radek.autorId) ?? null),
       prilohy.get(radek.id) ?? [],

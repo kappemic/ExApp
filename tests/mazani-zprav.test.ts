@@ -5,7 +5,9 @@ import {
   OKNO_SMAZANI_ZPRAVY_MS,
   hlaskaZakazuSmazani,
   jeAdminUcet,
+  maVlastniZpravyBezLimitu,
   smiSmazatZpravu,
+  smiUpravitZpravu,
 } from "../src/shared/mazani-zprav";
 
 const TED = new Date("2026-10-19T18:00:00.000Z");
@@ -15,11 +17,11 @@ function pred(ms: number): string {
 }
 
 describe("smiSmazatZpravu", () => {
-  it("okno je 10 minut", () => {
-    expect(OKNO_SMAZANI_ZPRAVY_MS).toBe(10 * 60 * 1000);
+  it("okno je hodina", () => {
+    expect(OKNO_SMAZANI_ZPRAVY_MS).toBe(60 * 60 * 1000);
   });
 
-  it("autor smaže vlastní zprávu do 10 minut včetně", () => {
+  it("autor smaže vlastní zprávu do hodiny včetně", () => {
     expect(
       smiSmazatZpravu({
         jeAdmin: false,
@@ -58,5 +60,23 @@ describe("smiSmazatZpravu", () => {
     expect(
       hlaskaZakazuSmazani({ jeAdmin: true, jeAutor: false, createdAt: pred(1000), ted: TED }),
     ).toBeNull();
+  });
+});
+
+describe("rada, vedení a úpravy", () => {
+  it("rada a vedení mažou vlastní zprávy bez okna, cizí ne", () => {
+    const stara = pred(30 * 24 * 60 * 60 * 1000);
+    expect(smiSmazatZpravu({ jeAdmin: false, jeAutor: true, bezLimitu: true, createdAt: stara, ted: TED })).toBe(true);
+    expect(smiSmazatZpravu({ jeAdmin: false, jeAutor: false, bezLimitu: true, createdAt: pred(1000), ted: TED })).toBe(false);
+    expect(maVlastniZpravyBezLimitu({ funkce: "rada", isAdmin: false })).toBe(true);
+    expect(maVlastniZpravyBezLimitu({ funkce: "vedeni", isAdmin: false })).toBe(true);
+    expect(maVlastniZpravyBezLimitu({ funkce: null, isAdmin: false })).toBe(false);
+    expect(maVlastniZpravyBezLimitu({ funkce: null, isAdmin: false, isSuperadmin: true })).toBe(true);
+  });
+
+  it("upravit jde jen vlastní zprávu, admin cizí neupraví", () => {
+    expect(smiUpravitZpravu({ jeAutor: true, createdAt: pred(1000), ted: TED })).toBe(true);
+    expect(smiUpravitZpravu({ jeAutor: true, createdAt: pred(OKNO_SMAZANI_ZPRAVY_MS + 1), ted: TED })).toBe(false);
+    expect(smiUpravitZpravu({ jeAutor: false, bezLimitu: true, createdAt: pred(1000), ted: TED })).toBe(false);
   });
 });

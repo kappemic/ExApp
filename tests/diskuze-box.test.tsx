@@ -305,15 +305,16 @@ describe("DiskuzeBox zdroj-kontrakt (a11y + deník + 44px + optimistic)", () => 
   it("chyby mají role=alert, úspěch role=status (česky)", () => {
     expect(diskuze).toContain('role="alert"');
     expect(diskuze).toContain("Zpráva odeslána.");
-    expect(diskuze).toContain("Zpráva smazána.");
+    expect(ctiZdroj("src/hooks/useAkceZprav.tsx")).toContain("Zpráva smazána u všech.");
   });
 
   it("všechny cíle 44px+ (composer, odeslat, smazat, retry)", () => {
     expect(diskuze).toContain("min-h-[44px]");
     expect(bublina).toContain("min-h-[44px]");
-    expect(bublina).toContain("min-w-[44px]");
-    // Smazat je vidět 32 px vysoké, dotyková plocha je o 6 px větší nahoře i dole.
-    expect(bublina).toMatch(/smazat-zpravu[^"]* h-8 min-w-\[44px\][^"]*before:-inset-y-1\.5/);
+    // Položky menu zprávy mají 44 px, tři tečky rozšiřují dotykovou plochu pseudo-prvkem.
+    expect(bublina).toMatch(/role="menuitem"[\s\S]*min-h-\[44px\]/);
+    expect(bublina).toContain("h-8 w-8 before:-inset-1.5");
+    expect(bublina).toContain("h-6 w-7 before:-inset-2.5");
   });
 
   it("composer: 16px (bez iOS zoomu) + enterkeyhint=send + počítadlo 1000", () => {
@@ -354,10 +355,14 @@ describe("DiskuzeBox zdroj-kontrakt (a11y + deník + 44px + optimistic)", () => 
     expect(diskuze).toContain("touch-action:manipulation");
   });
 
-  it("smazat má aria-label a okno 10 minut (autor) nebo admin", () => {
-    expect(bublina).toContain("Smazat zprávu:");
-    expect(diskuze).toContain("smiSmazatZpravu");
-    expect(diskuze).toContain("isAdmin");
+  it("menu zprávy má popisek a práva bere ze sdíleného pravidla", () => {
+    expect(bublina).toContain("Další akce se zprávou:");
+    expect(bublina).toContain('aria-haspopup="menu"');
+    expect(diskuze).toContain("useAkceZprav");
+    const akce: string = ctiZdroj("src/hooks/useAkceZprav.tsx");
+    expect(akce).toContain("maVlastniZpravyBezLimitu");
+    expect(akce).toContain("jeAdminUcet");
+    expect(ctiZdroj("src/lib/zpravy-akce.ts")).toContain("smiSmazatZpravu");
   });
 
   it("klient sahá jen na VITE_API_BASE_URL (žádný secret v bundlu)", () => {

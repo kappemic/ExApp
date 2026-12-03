@@ -10,7 +10,6 @@ import {
   type JSX,
 } from "react";
 import { KostraZpravy } from "../StrankaKostra";
-import { useAuth } from "../../hooks/useAuth";
 import type { ApiKonverzace, ApiZprava } from "../../shared/api-types";
 import {
   getGlobalZpravy,
@@ -19,17 +18,15 @@ import {
   getZpravy,
   markAsRead,
   oznacKonverzaciJakoPrectenou,
-  posliGlobalZpravu,
-  posliSkupinaZpravu,
-  posliSoukromouZpravu,
-  posliZpravu,
   smazGlobalZpravu,
   smazSkupinaZpravu,
   smazSoukromouZpravu,
   smazZpravu,
 } from "../../lib/diskuze-api";
 import { nactiCleny } from "../../lib/admin-clenove";
-import { smiSmazatZpravu } from "../../shared/mazani-zprav";
+import { useAkceZprav } from "../../hooks/useAkceZprav";
+import { citaceZeZpravy, druhZKanalu, odesliDoKonverzace } from "../../lib/zpravy-akce";
+import PruhNadPolem from "./PruhNadPolem";
 import { oznamPrectenouKonverzaci } from "../../hooks/useKonverzacePrehled";
 import {
   INTERVAL_ZIVYCH_ZPRAV_MS,
@@ -42,10 +39,10 @@ import {
   maScrollovatNaNove,
   type VysledekSlouceni,
 } from "../../lib/zive-vlakno";
+import { poslouchejZmeny, tykaSeKonverzace } from "../../lib/zive-udalosti";
 import { optimistickePrilohy } from "../../lib/prilohy-zpravy";
 import { nactiFotkyVlakna, seskupRadkyVlakna } from "../../lib/chat-fotky";
 import { idZeKliceSkupiny } from "../../lib/skupiny-pristup";
-import { partnerSoukromeho } from "../../shared/soukromy-klic";
 import {
   aplikujRollback,
   potvrdOptimistickouZpravu,
@@ -208,7 +205,8 @@ export function seradVlakno(zpravy: ApiZprava[]): ApiZprava[] {
  * - Denní oddělovače (Dnes / Včera / datum), `role="log"` + `aria-live`.
  * - Composer: v Důležitém pro běžného USERa skrytý + read-only notice
  *   (guard 403 hlídá i server); anonym vidí výzvu k přihlášení.
- * - Mazání: vlastní zpráva do 10 minut, admin kteroukoli (všechny kanály).
+ * - Menu zprávy (tři tečky): odpověď, kopírování, přeposlání, úprava,
+ *   smazání u mě a u všech (pravidla v shared/mazani-zprav).
  * - Offline-friendly: chyba čtení s retry, chyba zápisu bez ztráty textu
  *   (text drží Composer, rollback jen optimistickou bublinu).
  */
@@ -232,19 +230,18 @@ export default function KonverzaceDetail({
   onSmazatSkupinu,
   onUpravitSkupinu,
 }: KonverzaceDetailProps): JSX.Element {
-  const { isAdmin } = useAuth();
   const [stav, setStav] = useState<"nacitani" | "hotovo" | "chyba">("nacitani");
   const [tedMs, setTedMs] = useState<number>(() => Date.now());
   const [zpravy, setZpravy] = useState<ApiZprava[]>([]);
   const [chybaNacteni, setChybaNacteni] = useState<string | null>(null);
   const [odesilaSe, setOdesilaSe] = useState<boolean>(false);
   const [chybaOdeslani, setChybaOdeslani] = useState<string | null>(null);
-  const [mazeId, setMazeId] = useState<string | null>(null);
   const [oznameni, setOznameni] = useState<string | null>(null);
   const [navratTextu, setNavratTextu] = useState<{
     token: number;
     text: string;
     soubory?: readonly File[];
+    fokus?: boolean;
   } | null>(null);
   const nadpisRef = useRef<HTMLHeadingElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
@@ -319,7 +316,7 @@ export default function KonverzaceDetail({
   const [pretazene, setPretazene] = useState<{ token: number; soubory: readonly File[] } | null>(null);
   const [nadVlaknem, setNadVlaknem] = useState<boolean>(false);
 
-  /* Hide the author's delete button once the 10 minute window closes. */
+  /* Drop "Smazat u všech" and "Upravit" from the menu once the hour window closes. */
   useEffect(() => {
     const timer: number = window.setInterval(() => setTedMs(Date.now()), 15_000);
     return () => window.clearInterval(timer);
@@ -436,6 +433,12 @@ export default function KonverzaceDetail({
       void obnovTise();
     };
     const timer: number = window.setInterval(tik, INTERVAL_ZIVYCH_ZPRAV_MS);
+    // Live event = immediate refresh; the interval stays as a backup.
+    const odhlasZive = prihlasen
+      ? poslouchejZmeny((udalost) => {
+          if (tykaSeKonverzace(udalost, klic)) tik();
+        })
+      : null;
     const naViditelnost = (): void => {
       if (!document.hidden) tik();
     };
@@ -444,10 +447,11 @@ export default function KonverzaceDetail({
     return () => {
       zruseno = true;
       window.clearInterval(timer);
+      odhlasZive?.();
       document.removeEventListener("visibilitychange", naViditelnost);
       window.removeEventListener("focus", naViditelnost);
     };
-  }, [stav, obnovTise]);
+  }, [stav, obnovTise, prihlasen, klic]);
 
   useEffect(() => {
     if (stav === "hotovo") nadpisRef.current?.focus({ preventScroll: true });
@@ -513,7 +517,15 @@ export default function KonverzaceDetail({
 
   async function naOdeslat(text: string, soubory: readonly File[]): Promise<void> {
     if (odesilaSe) return;
+    if (akceZprav.uprava !== null) {
+      setOdesilaSe(true);
+      const ulozeno = await akceZprav.ulozUpravu(text);
+      setOdesilaSe(false);
+      if (!ulozeno) setNavratTextu({ token: Date.now(), text });
+      return;
+    }
     const vybrane: File[] = [...soubory];
+    const odpovedNa: ApiZprava | null = akceZprav.odpoved;
     const docasna: ApiZprava = {
       ...vytvorOptimistickouZpravu(
         konverzace.expeditionId ?? konverzace.key,
@@ -522,6 +534,7 @@ export default function KonverzaceDetail({
       ),
       channel: konverzace.channel,
       prilohy: optimistickePrilohy(vybrane),
+      odpovedNa: odpovedNa === null ? null : citaceZeZpravy(odpovedNa),
     };
     const nahledPred: ApiZprava | null = seradVlakno(zpravy).at(-1) ?? null;
     scrollNaKonecRef.current = true;
@@ -530,7 +543,7 @@ export default function KonverzaceDetail({
     setOdesilaSe(true);
     setChybaOdeslani(null);
     setOznameni(null);
-    const vysledek = await odesliPodleKanalu(text, vybrane);
+    const vysledek = await odesliDoKonverzace(konverzace, currentUserId, text, vybrane, odpovedNa?.id);
     setOdesilaSe(false);
     if (!vysledek.ok) {
       setZpravy((prev) => aplikujRollback(prev, docasna.id));
@@ -545,45 +558,10 @@ export default function KonverzaceDetail({
       potvrdOptimistickouZpravu(prev, docasna.id, vysledek.data.zprava),
     );
     onNahled?.(vysledek.data.zprava);
+    if (odpovedNa !== null) akceZprav.zrusOdpoved();
     setOznameni("Zpráva odeslána.");
     onPrecteno?.(klic);
     onPoOdeslani?.();
-  }
-
-  function odesliPodleKanalu(
-    text: string,
-    soubory: readonly File[],
-  ): Promise<{ ok: true; data: { zprava: ApiZprava } } | { ok: false; chyba: string }> {
-    if (jeSkupina) {
-      const idSkupiny = idZeKliceSkupiny(konverzace.key);
-      if (idSkupiny === null) {
-        return Promise.resolve({ ok: false, chyba: "Zprávu se nepodařilo odeslat." });
-      }
-      return posliSkupinaZpravu(idSkupiny, text, soubory);
-    }
-    if (jeSoukrome) {
-      const partnerId =
-        konverzace.partnerId ??
-        (currentUserId === null ? null : partnerSoukromeho(konverzace.key, currentUserId));
-      if (partnerId === null) {
-        return Promise.resolve({
-          ok: false,
-          chyba: "Soukromou zprávu se nepodařilo odeslat.",
-        });
-      }
-      return posliSoukromouZpravu(partnerId, text, soubory);
-    }
-    if (jeGlobal) {
-      return posliGlobalZpravu(
-        konverzace.channel === "general" ? "general" : "dulezite",
-        text,
-        soubory,
-      );
-    }
-    if (konverzace.expeditionId !== null) {
-      return posliZpravu(konverzace.expeditionId, text, soubory);
-    }
-    return Promise.resolve({ ok: false, chyba: "Zprávu se nepodařilo odeslat." });
   }
 
   useEffect(() => {
@@ -627,41 +605,45 @@ export default function KonverzaceDetail({
     });
   }
 
-  async function naSmazat(idZpravy: string): Promise<void> {
-    if (mazeId !== null) return;
-    const puvodni: ApiZprava | undefined = zpravy.find((z) => z.id === idZpravy);
-    if (puvodni === undefined) return;
+  function smazUVsech(idZpravy: string): ReturnType<typeof smazZpravu> {
     const idSkupiny = idZeKliceSkupiny(konverzace.key);
-    const bezZpravy: ApiZprava[] = odeberZpravu(zpravy, idZpravy);
-    setMazeId(idZpravy);
-    skrytRef.current.add(idZpravy);
-    drzetRef.current.delete(idZpravy);
-    setChybaOdeslani(null);
-    setOznameni(null);
-    oznacOdchod(idZpravy);
-    onNahled?.(seradVlakno(bezZpravy).at(-1) ?? null);
-    const vysledek = jeSkupina && idSkupiny !== null
-      ? await smazSkupinaZpravu(idSkupiny, idZpravy)
-      : jeSoukrome
-        ? await smazSoukromouZpravu(idZpravy)
-        : jeGlobal
-          ? await smazGlobalZpravu(idZpravy)
-          : konverzace.expeditionId !== null
-            ? await smazZpravu(konverzace.expeditionId, idZpravy)
-            : { ok: false as const, chyba: "Zprávu se nepodařilo smazat." };
-    setMazeId(null);
-    if (!vysledek.ok) {
-      skrytRef.current.delete(idZpravy);
-      zrusOdchod(idZpravy);
-      const vracene: ApiZprava[] = vratZpravu(bezZpravy, puvodni);
-      setZpravy((prev) => vratZpravu(prev, puvodni));
-      onNahled?.(seradVlakno(vracene).at(-1) ?? null);
-      setChybaOdeslani(vysledek.chyba);
-      return;
-    }
-    setOznameni("Zpráva smazána.");
-    onPoOdeslani?.();
+    if (jeSkupina && idSkupiny !== null) return smazSkupinaZpravu(idSkupiny, idZpravy);
+    if (jeSoukrome) return smazSoukromouZpravu(idZpravy);
+    if (jeGlobal) return smazGlobalZpravu(idZpravy);
+    if (konverzace.expeditionId !== null) return smazZpravu(konverzace.expeditionId, idZpravy);
+    return Promise.resolve({ ok: false as const, chyba: "Zprávu se nepodařilo smazat." });
   }
+
+  const doComposeru = useCallback((text: string): void => {
+    setNavratTextu({ token: Date.now(), text, fokus: true });
+  }, []);
+
+  const akceZprav = useAkceZprav({
+    druh: druhZKanalu(konverzace.channel),
+    klicVlakna: klic,
+    zpravy,
+    setZpravy,
+    currentUserId,
+    smiPsat: prihlasen && smiPsat,
+    jeSoukrome,
+    tedMs,
+    smazUVsech,
+    skryjLokalne: (id) => {
+      skrytRef.current.add(id);
+      drzetRef.current.delete(id);
+      oznacOdchod(id);
+    },
+    vratLokalne: (zprava) => {
+      skrytRef.current.delete(zprava.id);
+      zrusOdchod(zprava.id);
+      setZpravy((prev) => vratZpravu(prev, zprava));
+    },
+    zapomen: (id) => {
+      drzetRef.current.delete(id);
+    },
+    poZmene: () => onPoOdeslani?.(),
+    doComposeru,
+  });
 
   const sirokaObrazovka: boolean =
     typeof window !== "undefined" &&
@@ -901,6 +883,11 @@ export default function KonverzaceDetail({
                 {oznameni}
               </p>
             )}
+            {akceZprav.hlaska !== null && (
+              <p role="status" className="sr-only">
+                {akceZprav.hlaska}
+              </p>
+            )}
             {/* chat-scroll-fix: the thread is its own scroll card. The composer
                 stays under it so the page itself does not scroll. */}
             <div
@@ -950,13 +937,7 @@ export default function KonverzaceDetail({
                           const dalsi = radek.druh === "davka" ? radek.zpravy.slice(1) : [];
                           const jeMoje: boolean =
                             currentUserId !== null && zprava.autorId === currentUserId;
-                          const muzeMazat: boolean =
-                            smiSmazatZpravu({
-                              jeAdmin: isAdmin,
-                              jeAutor: jeMoje,
-                              createdAt: zprava.createdAt,
-                              ted: new Date(tedMs),
-                            }) && !zprava.id.startsWith("optimistic-");
+                          const cile: readonly ApiZprava[] = radek.druh === "davka" ? radek.zpravy : [zprava];
                           return (
                             <ZpravaBublina
                               key={zprava.id}
@@ -972,23 +953,9 @@ export default function KonverzaceDetail({
                               jeMoje={jeMoje}
                               ukazZminky={jeGlobal}
                               jmena={jmena}
-                              muzeMazat={muzeMazat}
-                              lzeSmazat={(id) => {
-                                const cil = (radek.druh === "davka" ? radek.zpravy : [zprava]).find(
-                                  (polozka) => polozka.id === id,
-                                );
-                                if (cil === undefined || cil.id.startsWith("optimistic-")) return false;
-                                return smiSmazatZpravu({
-                                  jeAdmin: isAdmin,
-                                  jeAutor: currentUserId !== null && cil.autorId === currentUserId,
-                                  createdAt: cil.createdAt,
-                                  ted: new Date(tedMs),
-                                });
-                              }}
-                              mazeSe={mazeId === zprava.id}
-                              mazeId={mazeId}
+                              akce={akceZprav.akceProRadek(cile)}
+                              onAkce={(akce) => akceZprav.spust(akce, cile)}
                               odchazi={odchazejici.has(zprava.id)}
-                              onSmazat={(id) => void naSmazat(id)}
                               onOtevriObrazek={
                                 maLightroom ? (prilohaId) => void lightroom.otevri(prilohaId) : undefined
                               }
@@ -1009,6 +976,11 @@ export default function KonverzaceDetail({
             <div
               className="shrink-0 pb-[env(safe-area-inset-bottom,0px)] lg:border-t lg:border-linka lg:px-5 lg:pb-4 lg:pt-3.5"
             >
+              {akceZprav.chyba !== null && (
+                <p role="alert" className="mb-2 min-w-0 break-words px-1 text-[13px] font-semibold text-akcent">
+                  {akceZprav.chyba}
+                </p>
+              )}
               {!prihlasen ? (
                 <p
                   role="status"
@@ -1054,12 +1026,26 @@ export default function KonverzaceDetail({
                   zminky={jeGlobal}
                   clenove={clenove}
                   pretazene={pretazene}
+                  rezimUpravy={akceZprav.uprava !== null}
+                  nadPolem={
+                    akceZprav.uprava !== null ? (
+                      <PruhNadPolem druh="uprava" autor="" text={akceZprav.uprava.text} onZrusit={akceZprav.zrusUpravu} />
+                    ) : akceZprav.odpoved !== null ? (
+                      <PruhNadPolem
+                        druh="odpoved"
+                        autor={vyberAutorPopisek(akceZprav.odpoved, currentUserId)}
+                        text={akceZprav.odpoved.text}
+                        onZrusit={akceZprav.zrusOdpoved}
+                      />
+                    ) : null
+                  }
                 />
               )}
             </div>
           </>
         )}
       </div>
+      {akceZprav.dialogy}
       {maLightroom && lightroom.otevreno ? (
         <ChatLightroom
           nazev={nazev}

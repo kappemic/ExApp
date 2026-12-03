@@ -1,9 +1,12 @@
-import { useEffect, useId, useRef, useState, type JSX } from "react";
+import { useRef, useState, type JSX } from "react";
 import type { ApiZprava } from "../../lib/diskuze-api";
+import type { AkceZpravy, PolozkaAkce } from "../../lib/zpravy-akce";
 import { najdiOdkazy } from "../../shared/odkazy";
 import { useNahledOdkazu } from "../../lib/nahled-odkazu";
-import { formatCasBubliny, formatCasKratce, formatCasVlakna } from "../../lib/format-cas";
+import { formatCasBubliny, formatCasVlakna } from "../../lib/format-cas";
 import AvatarKruh from "../AvatarKruh";
+import Ikona from "../Ikona";
+import NavigacniRozbalovak from "../Navbar/NavigacniRozbalovak";
 import ZnackaOrganizatora from "../ZnackaOrganizatora";
 import { TlacitkoProfilu } from "../clen/ClenProfil";
 import NahledOdkazu from "./NahledOdkazu";
@@ -17,21 +20,18 @@ export interface ZpravaBublinaProps {
   /** Author created this expedition. Off in general, private, and group chats. */
   jeOrganizator?: boolean;
   jeMoje: boolean;
-  muzeMazat: boolean;
-  mazeSe: boolean;
   /** Bubble is folding away; the row stays mounted until the motion ends. */
   odchazi?: boolean;
-  onSmazat: (id: string) => void;
+  /** Items of the three-dot menu (reply, copy, delete…). Empty = no menu. */
+  akce?: readonly PolozkaAkce[];
+  onAkce?: (akce: AkceZpravy) => void;
   /** Opens the chat lightroom on this image instead of a new tab. */
   onOtevriObrazek?: (prilohaId: string) => void;
   /**
    * Later image-only messages from the same short burst. Their photos
-   * join this bubble's mosaic; each message keeps its own delete.
+   * join this bubble's mosaic; the menu acts on the whole burst.
    */
   dalsiZpravy?: readonly ApiZprava[];
-  /** When set, decides delete for every message in the burst. */
-  lzeSmazat?: (id: string) => boolean;
-  mazeId?: string | null;
   /**
    * Hide the name row when the previous message is from the same author.
    * The name stays on the first message of a run.
@@ -120,19 +120,38 @@ function AvatarVlakna({ jmeno, url }: { jmeno: string; url: string | null | unde
 /** Kolik odkazů z jedné zprávy dostane náhled. */
 const MAX_NAHLEDU = 2;
 
+/**
+ * Jumps to a quoted message inside its own thread scroller and flashes it.
+ * `scrollIntoView` would also move the outer page.
+ */
+function posunNaZpravu(id: string): void {
+  const cil = document.getElementById(`zprava-${id}`);
+  if (cil === null) return;
+  const vlakno = cil.closest<HTMLElement>("[data-vlakno-scroll]");
+  if (vlakno !== null) {
+    const posun = cil.getBoundingClientRect().top - vlakno.getBoundingClientRect().top;
+    const plynule = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    vlakno.scrollTo({
+      top: vlakno.scrollTop + posun - vlakno.clientHeight / 3,
+      behavior: plynule ? "smooth" : "auto",
+    });
+  }
+  cil.classList.remove("zprava-zvyraznena");
+  void cil.offsetWidth;
+  cil.classList.add("zprava-zvyraznena");
+  window.setTimeout(() => cil.classList.remove("zprava-zvyraznena"), 1600);
+}
+
 export default function ZpravaBublina({
   zprava,
   autorPopisek,
   jeOrganizator = false,
   jeMoje,
-  muzeMazat,
-  mazeSe,
   odchazi = false,
-  onSmazat,
+  akce = [],
+  onAkce,
   onOtevriObrazek,
   dalsiZpravy = [],
-  lzeSmazat,
-  mazeId = null,
   skrytHlavicku = false,
   odstup = false,
   podoba = "bublina",
@@ -144,7 +163,7 @@ export default function ZpravaBublina({
   const cas: string =
     zapis && !skrytHlavicku ? formatCasVlakna(zprava.createdAt) : formatCasBubliny(zprava.createdAt);
   const jeOptimisticka: boolean = zprava.id.startsWith("optimistic-");
-  const svetlyText: boolean = jeMoje && !zapis;
+  const svetlyText: boolean = jeMoje && !zapis && zprava.smazana !== true;
   const celaDavka: readonly ApiZprava[] = [zprava, ...dalsiZpravy];
   const prilohyDavky = celaDavka.flatMap((polozka) =>
     polozka.prilohy.map((priloha) => ({
@@ -156,11 +175,8 @@ export default function ZpravaBublina({
     celaDavka.every((polozka) => polozka.text.trim().length === 0) &&
     prilohyDavky.length > 0 &&
     prilohyDavky.every((polozka) => polozka.priloha.jeObrazek);
-  const keSmazani = celaDavka.filter((polozka) => {
-    if (polozka.id.startsWith("optimistic-")) return false;
-    if (lzeSmazat !== undefined) return lzeSmazat(polozka.id);
-    return polozka.id === zprava.id && muzeMazat;
-  });
+  const smazana: boolean = zprava.smazana === true;
+  const maMenu: boolean = akce.length > 0 && onAkce !== undefined && !jeOptimisticka;
   const odkazy = najdiOdkazy(zprava.text).slice(0, MAX_NAHLEDU);
   // Zpráva, která je jen odkaz s náhledem, ukáže rovnou kartu.
   const prvniNahled = useNahledOdkazu(odkazy[0] ?? null);
@@ -169,59 +185,111 @@ export default function ZpravaBublina({
   const sKartou = odkazy.length > 0 && prvniNahled !== null;
   const siroka = !jenFotky && (sKartou || prilohyDavky.length > 0);
   const [menu, setMenu] = useState(false);
-  const menuId = useId();
-  const radekRef = useRef<HTMLLIElement>(null);
-  const menuTlacitkoRef = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    if (!menu) return;
-    function venku(udalost: MouseEvent): void {
-      if (!(udalost.target instanceof Node)) return;
-      if (radekRef.current?.contains(udalost.target)) return;
-      setMenu(false);
-    }
-    function klavesa(udalost: KeyboardEvent): void {
-      if (udalost.key !== "Escape") return;
-      setMenu(false);
-      menuTlacitkoRef.current?.focus();
-    }
-    document.addEventListener("mousedown", venku);
-    document.addEventListener("keydown", klavesa);
-    return () => {
-      document.removeEventListener("mousedown", venku);
-      document.removeEventListener("keydown", klavesa);
-    };
-  }, [menu]);
+  /** The menu opens next to the message itself, from the dots or a tap. */
+  const kotvaRef = useRef<HTMLDivElement>(null);
+  const teckyRef = useRef<HTMLButtonElement>(null);
+  const popisekZpravy: string = smazana
+    ? "smazaná zpráva"
+    : zprava.text.trim().length > 0
+      ? Array.from(zprava.text.trim()).slice(0, 40).join("")
+      : (zprava.prilohy[0]?.nazev ?? "fotky");
 
-  /** „Smazat“ pod řádkem, u dávky fotek jedno tlačítko na každou zprávu. */
-  const tlacitkaSmazat = keSmazani.map((polozka) => {
-    const mazeTuhle = (mazeSe && polozka.id === zprava.id) || mazeId === polozka.id;
-    const popisek =
-      polozka.text.trim().length > 0 ? polozka.text.slice(0, 60) : (polozka.prilohy[0]?.nazev ?? "fotky");
-    return (
+  const nabidka = maMenu ? (
+    <NavigacniRozbalovak
+      otevreno={menu}
+      onZavrit={() => setMenu(false)}
+      kotvaRef={kotvaRef}
+      sirka={216}
+      zarovnani={jeMoje && !zapis ? "end" : "start"}
+      popisek={`Akce se zprávou: ${popisekZpravy}`}
+    >
+      {akce.map((polozka) => (
+        <button
+          key={polozka.akce}
+          type="button"
+          role="menuitem"
+          onClick={() => {
+            setMenu(false);
+            onAkce?.(polozka.akce);
+          }}
+          className={`bez-prejeti flex min-h-[44px] w-full items-center gap-2.5 rounded-[9px] px-2.5 text-left text-[13.5px] font-medium hover:bg-povrch-2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-smrk [touch-action:manipulation] min-[90rem]:min-h-9 min-[90rem]:text-[13px] ${
+            polozka.nebezpecna ? "text-akcent" : "text-inkoust"
+          }`}
+        >
+          <Ikona nazev={polozka.ikona} className="size-4 shrink-0 min-[90rem]:size-[15px]" />
+          {polozka.popisek}
+        </button>
+      ))}
+    </NavigacniRozbalovak>
+  ) : null;
+
+  /** Three dots: hover reveals them with a mouse, tap on the message on touch. */
+  const tecky = maMenu ? (
+    <button
+      ref={teckyRef}
+      type="button"
+      aria-label={`Další akce se zprávou: ${popisekZpravy}`}
+      aria-haspopup="menu"
+      aria-expanded={menu}
+      onClick={() => setMenu((otevreno) => !otevreno)}
+      className={`bez-prejeti relative inline-flex items-center justify-center rounded-md text-mech hover:bg-mlha hover:text-inkoust before:absolute before:content-[''] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-smrk [touch-action:manipulation] ${
+        // Viditelně 32 / 24 px, dotyková plocha pseudo-prvkem aspoň 44 px.
+        zapis ? "h-8 w-8 before:-inset-1.5" : "bublina-tecky h-6 w-7 before:-inset-2.5"
+      }`}
+    >
+      <Ikona nazev="ellipsis" className="size-4" />
+    </button>
+  ) : null;
+
+  function otevriKlepnutim(udalost: { target: EventTarget | null }): void {
+    // Odkazy, fotky, citace a jméno mají vlastní akci. Označený text se kopíruje.
+    if (!maMenu) return;
+    if (udalost.target instanceof Element && udalost.target.closest("a, button") !== null) return;
+    if ((window.getSelection()?.toString() ?? "").length > 0) return;
+    setMenu((otevreno) => !otevreno);
+  }
+
+  const citace = zprava.odpovedNa ?? null;
+  const blokCitace =
+    citace !== null && !smazana ? (
       <button
-        key={polozka.id}
         type="button"
-        onClick={() => {
-          setMenu(false);
-          onSmazat(polozka.id);
-        }}
-        disabled={mazeTuhle}
-        aria-label={`Smazat zprávu: ${popisek}`}
-        className="smazat-zpravu bez-prejeti relative inline-flex h-8 min-w-[44px] items-center justify-center rounded-[9px] bg-akcent-100 px-2.5 text-[12.5px] font-semibold text-akcent before:absolute before:-inset-x-1 before:-inset-y-1.5 before:content-[''] [touch-action:manipulation] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-smrk disabled:opacity-60"
+        onClick={() => posunNaZpravu(citace.id)}
+        aria-label={`Odpověď na zprávu od ${citace.authorName}: ${citace.smazana ? "zpráva byla smazána" : citace.text}`}
+        className={`mb-1.5 flex w-full min-w-0 flex-col items-start rounded-[10px] border-l-[3px] px-2.5 py-1.5 text-left [touch-action:manipulation] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-smrk ${
+          svetlyText ? "border-papir/60 bg-papir/15 text-papir" : zapis ? "border-pole bg-papir text-mech min-[90rem]:bg-povrch-2" : "border-pole bg-papir/70 text-mech min-[90rem]:bg-povrch"
+        }`}
       >
-        {mazeTuhle ? "Mažu…" : keSmazani.length > 1 ? `Smazat ${formatCasKratce(polozka.createdAt)}` : "Smazat"}
+        <span className="max-w-full truncate text-[11.5px] font-semibold">{citace.authorName}</span>
+        <span
+          className={`line-clamp-2 max-w-full text-[12.5px] leading-[17px] ${citace.smazana ? "italic opacity-75" : "opacity-90"}`}
+          style={{ overflowWrap: "anywhere" }}
+        >
+          {citace.smazana ? "Zpráva byla smazána" : citace.text}
+        </span>
       </button>
-    );
-  });
+    ) : null;
 
-  const telo = (
+  const upraveno =
+    zprava.upravenoAt !== undefined && zprava.upravenoAt !== null && !smazana ? (
+      <span className={`ml-1 text-[11px] ${svetlyText ? "text-papir/70" : "text-ink-3"}`}>(upraveno)</span>
+    ) : null;
+
+  const telo = smazana ? (
+    <p className={`flex min-w-0 items-center gap-1.5 italic ${zapis ? "text-[13px] text-ink-3" : "text-[13px] leading-5 text-ink-3"}`}>
+      <Ikona nazev="trash-2" className="size-3.5 shrink-0 not-italic" />
+      Zpráva byla smazána
+    </p>
+  ) : (
     <>
+      {blokCitace}
       {zprava.text.length > 0 && !jenKarta && (
         <p
-          className={`min-w-0 break-words ${zapis ? `text-[13.5px] text-mech min-[90rem]:text-[13px] min-[90rem]:leading-[19px] ${keSmazani.length > 0 ? "max-[90rem]:pr-5" : ""}` : "text-[13.5px] leading-5"}`}
+          className={`min-w-0 break-words ${zapis ? `text-[13.5px] text-mech min-[90rem]:text-[13px] min-[90rem]:leading-[19px] ${maMenu ? "max-[90rem]:pr-5" : ""}` : "text-[13.5px] leading-5"}`}
           style={{ overflowWrap: "anywhere" }}
         >
           <TextZpravy text={zprava.text} svetlyText={svetlyText} ukazZminky={ukazZminky} jmena={jmena} hledat={hledat} />
+          {upraveno}
           {jeOptimisticka && <span className="sr-only"> (odesílá se…)</span>}
         </p>
       )}
@@ -241,7 +309,7 @@ export default function ZpravaBublina({
   if (zapis) {
     return (
       <li
-        ref={radekRef}
+        id={`zprava-${zprava.id}`}
         className={`zprava-radek group relative grid motion-safe:transition-[grid-template-rows,opacity] motion-safe:duration-[240ms] motion-safe:ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none ${
           odchazi ? "pointer-events-none grid-rows-[0fr] opacity-0" : "grid-rows-[1fr] opacity-100"
         } ${skrytHlavicku ? "-mt-1.5" : odstup ? "" : ""}`}
@@ -275,7 +343,13 @@ export default function ZpravaBublina({
               <AvatarVlakna jmeno={autorPopisek} url={zprava.authorAvatarUrl} />
             )}
           </div>
-          <div className="flex min-w-0 flex-1 flex-col gap-1 max-[90rem]:rounded-[14px] max-[90rem]:bg-povrch max-[90rem]:p-3 min-[90rem]:gap-0.5">
+          <div
+            ref={kotvaRef}
+            onClick={otevriKlepnutim}
+            className={`flex min-w-0 flex-1 flex-col gap-1 max-[90rem]:rounded-[14px] max-[90rem]:p-3 min-[90rem]:gap-0.5 ${
+              smazana ? "max-[90rem]:border max-[90rem]:border-dashed max-[90rem]:border-linka" : "max-[90rem]:bg-povrch"
+            }`}
+          >
             {!skrytHlavicku && (
               <div className="flex min-w-0 items-baseline justify-between gap-2 min-[90rem]:justify-start min-[90rem]:gap-[7px]">
                 {zprava.autorId !== null ? (
@@ -313,34 +387,16 @@ export default function ZpravaBublina({
                 Odesílá se…
               </span>
             )}
-            {menu && keSmazani.length > 0 ? (
-              <div id={menuId} className="nabeh-dolu mt-1.5 flex flex-wrap items-center gap-2">
-                {tlacitkaSmazat}
-              </div>
-            ) : null}
           </div>
-          {keSmazani.length > 0 && (
+          {tecky !== null && (
             <div
               className="zprava-nastroje absolute right-0 top-0 z-10 max-[90rem]:top-6"
               data-otevreno={menu ? "true" : "false"}
             >
-              <button
-                ref={menuTlacitkoRef}
-                type="button"
-                aria-label="Další akce se zprávou"
-                aria-expanded={menu}
-                aria-controls={menu ? menuId : undefined}
-                onClick={() => setMenu((otevreno) => !otevreno)}
-                className="bez-prejeti inline-flex h-8 w-8 items-center justify-center rounded-md text-mech hover:bg-mlha hover:text-inkoust [touch-action:manipulation]"
-              >
-                <svg aria-hidden="true" viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="currentColor">
-                  <circle cx="5" cy="12" r="1.15" />
-                  <circle cx="12" cy="12" r="1.15" />
-                  <circle cx="19" cy="12" r="1.15" />
-                </svg>
-              </button>
+              {tecky}
             </div>
           )}
+          {nabidka}
         </div>
       </li>
     );
@@ -348,7 +404,7 @@ export default function ZpravaBublina({
 
   return (
     <li
-      ref={radekRef}
+      id={`zprava-${zprava.id}`}
       className={`grid motion-safe:transition-[grid-template-rows,opacity] motion-safe:duration-[240ms] motion-safe:ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none ${
         odchazi ? "pointer-events-none grid-rows-[0fr] opacity-0" : "grid-rows-[1fr] opacity-100"
       } ${skrytHlavicku ? (zapis ? "mt-1" : "") : odstup ? (zapis ? "mt-3" : "mt-4") : ""}`}
@@ -397,13 +453,8 @@ export default function ZpravaBublina({
           </span>
         ) : null}
         <div
-          onClick={(udalost) => {
-            // Klepnutí na bublinu ukáže Smazat pod ní. Odkazy a fotky mají vlastní akci.
-            if (keSmazani.length === 0) return;
-            if (udalost.target instanceof Element && udalost.target.closest("a, button") !== null) return;
-            if ((window.getSelection()?.toString() ?? "").length > 0) return;
-            setMenu((otevreno) => !otevreno);
-          }}
+          ref={kotvaRef}
+          onClick={otevriKlepnutim}
           className={
             zapis
               ? `w-fit max-w-full rounded-2xl text-inkoust ${
@@ -412,7 +463,7 @@ export default function ZpravaBublina({
               : `flex max-w-full flex-col gap-1 rounded-2xl min-[90rem]:block min-[90rem]:rounded-[14px] ${
                   siroka || jenFotky ? "w-full" : ""
                 } ${jenFotky || jenKarta ? "p-1" : siroka ? "p-2.5 min-[90rem]:p-2" : "p-3 min-[90rem]:px-[13px] min-[90rem]:py-[9px]"
-                } ${jeMoje ? "rounded-br-[4px] bg-smrk text-povrch min-[90rem]:rounded-br-[14px] min-[90rem]:rounded-tr-[4px]" : "rounded-bl-[4px] bg-povrch text-inkoust min-[90rem]:rounded-bl-[14px] min-[90rem]:rounded-tl-[4px] min-[90rem]:bg-povrch-2"} ${
+                } ${smazana ? `border border-dashed border-linka bg-transparent ${jeMoje ? "rounded-br-[4px] min-[90rem]:rounded-br-[14px] min-[90rem]:rounded-tr-[4px]" : "rounded-bl-[4px] min-[90rem]:rounded-bl-[14px] min-[90rem]:rounded-tl-[4px]"}` : jeMoje ? "rounded-br-[4px] bg-smrk text-povrch min-[90rem]:rounded-br-[14px] min-[90rem]:rounded-tr-[4px]" : "rounded-bl-[4px] bg-povrch text-inkoust min-[90rem]:rounded-bl-[14px] min-[90rem]:rounded-tl-[4px] min-[90rem]:bg-povrch-2"} ${
                   jeOptimisticka ? "opacity-70" : ""
                 }`
           }
@@ -474,7 +525,7 @@ export default function ZpravaBublina({
             <time
               aria-hidden="true"
               dateTime={zprava.createdAt}
-              className={`text-[11px] min-[90rem]:hidden ${jenFotky || jenKarta ? "px-1.5 pb-1" : ""} ${jeMoje ? "text-[#d5dcc6]" : "text-ink-3"}`}
+              className={`text-[11px] min-[90rem]:hidden ${jenFotky || jenKarta ? "px-1.5 pb-1" : ""} ${jeMoje && !smazana ? "text-[#d5dcc6]" : "text-ink-3"}`}
             >
               {cas}
             </time>
@@ -490,14 +541,13 @@ export default function ZpravaBublina({
             <span role="status" className="text-[12px] font-semibold text-inkoust/55">
               Odesílá se…
             </span>
-          ) : tlacitkaSmazat.length > 0 ? (
-            <div className="bublina-akce">
-              <div className="flex flex-wrap items-center gap-2 py-1.5">{tlacitkaSmazat}</div>
-            </div>
-          ) : null}
+          ) : (
+            tecky
+          )}
         </div>
       </div>
       </div>
+      {nabidka}
     </li>
   );
 }

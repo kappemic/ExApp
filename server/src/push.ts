@@ -1,15 +1,36 @@
 /**
- * Web Push for an installed PWA. A failed send never fails the message.
- * VAPID keys are read only through prostredi.ts.
+ * Web Push for an installed PWA. A failed send never fails the request:
+ * every exported function swallows its errors, callers fire it after the response.
+ * VAPID keys are read only through prostredi.ts. Copy lives in push-texty.ts.
  */
 import { createRequire } from "node:module";
-import { eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, ne, sql } from "drizzle-orm";
 import type { PushSubscription, RequestOptions, SendResult } from "web-push";
+import { expeditions } from "../../drizzle/schema/expeditions";
+import { participants } from "../../drizzle/schema/participants";
 import { pushOdbery } from "../../drizzle/schema/push_odbery";
 import { users } from "../../drizzle/schema/users";
+import { vypravyPripominky } from "../../drizzle/schema/vypravy_pripominky";
 import { idPrijemcu, rozparsujZminky, type ClenProZminku } from "../../src/shared/zminky";
 import { getDb } from "./db";
+import type { ZmenaPoleVypravy } from "./discord";
 import { ctiEnv } from "./prostredi";
+import {
+  jeCasNaPripominku,
+  nahledTextu,
+  odkazNaKonverzaci,
+  prijemciBezAutora,
+  teloNoveVypravy,
+  teloPrihlaseni,
+  teloPripominky,
+  teloZmenyVypravy,
+  teloZminky,
+  teloZruseniVypravy,
+  zitrekVPraze,
+  type PushTelo,
+} from "./push-texty";
+
+export type { PushTelo } from "./push-texty";
 
 const webpush = createRequire(import.meta.url)("web-push") as {
   setVapidDetails(subject: string, publicKey: string, privateKey: string): void;
@@ -26,12 +47,6 @@ interface Vapid {
   subject: string;
 }
 
-export interface PushTelo {
-  title: string;
-  body: string;
-  url: string;
-}
-
 function ctiVapid(): Vapid | null {
   const publicKey = ctiEnv("VAPID_PUBLIC_KEY")?.trim() ?? "";
   const privateKey = ctiEnv("VAPID_PRIVATE_KEY")?.trim() ?? "";
@@ -42,13 +57,6 @@ function ctiVapid(): Vapid | null {
 
 export function verejnyKlicPush(): string | null {
   return ctiVapid()?.publicKey ?? null;
-}
-
-function nahled(text: string): string {
-  const cisty = text.replace(/\s+/g, " ").trim();
-  if (cisty.length === 0) return "Poslal přílohu.";
-  if (cisty.length <= 140) return cisty;
-  return `${cisty.slice(0, 137)}…`;
 }
 
 function kodOdpovedi(chyba: unknown): number | null {
@@ -87,18 +95,41 @@ async function odesli(prijemci: readonly string[], telo: PushTelo): Promise<void
   );
 }
 
-/** Mention notifications for General and Důležité. Missing table is ignored. */
+async function bezpecne(akce: () => Promise<void>): Promise<void> {
+  try {
+    await akce();
+  } catch {
+    /* Push is best effort; the request already succeeded. */
+  }
+}
+
+/** Signed-up accounts of a trip (status prihlasen), legacy clen rows skipped. */
+export async function idPrihlasenych(vypravaId: string): Promise<string[]> {
+  const radky = await getDb()
+    .select({ userId: participants.userId })
+    .from(participants)
+    .where(
+      and(
+        eq(participants.expeditionId, vypravaId),
+        eq(participants.status, "prihlasen"),
+        isNotNull(participants.userId),
+      ),
+    );
+  return radky.flatMap((radek) => (radek.userId === null ? [] : [radek.userId]));
+}
+
+/** Mention notifications for General, Důležité and a trip discussion. */
 export async function oznameZminky(vstup: {
   text: string;
   autorId: string;
   autorJmeno: string;
-  kanal: "general" | "dulezite";
+  kanal: "general" | "dulezite" | "expedice";
+  vyprava?: { id: string; nazev: string };
 }): Promise<void> {
-  try {
+  await bezpecne(async () => {
     const zminky = rozparsujZminky(vstup.text);
     if (zminky.length === 0) return;
-    const db = getDb();
-    const radky = await db
+    const radky = await getDb()
       .select({
         id: users.id,
         clenstvi: users.clenstvi,
@@ -115,15 +146,16 @@ export async function oznameZminky(vstup: {
       isSuperadmin: radek.isSuperadmin,
     }));
     const prijemci = idPrijemcu(zminky, lide, vstup.autorId);
-    const kanal = vstup.kanal === "dulezite" ? "Důležité" : "General";
-    await odesli(prijemci, {
-      title: kanal,
-      body: `${vstup.autorJmeno.length > 0 ? vstup.autorJmeno : "Člen"}: ${nahled(vstup.text)}`,
-      url: `/chat?konverzace=${vstup.kanal}`,
-    });
-  } catch {
-    /* The message is already stored. */
-  }
+    await odesli(
+      prijemci,
+      teloZminky({
+        kanal: vstup.kanal,
+        autorJmeno: vstup.autorJmeno,
+        text: vstup.text,
+        ...(vstup.vyprava === undefined ? {} : { vyprava: vstup.vyprava }),
+      }),
+    );
+  });
 }
 
 /** Private message wakes the other person. */
@@ -133,13 +165,124 @@ export async function oznameSoukromou(vstup: {
   text: string;
   klic: string;
 }): Promise<void> {
-  try {
+  await bezpecne(async () => {
+    const autor = vstup.autorJmeno.trim().length > 0 ? vstup.autorJmeno.trim() : "Člen";
     await odesli([vstup.partnerId], {
       title: "Soukromá zpráva",
-      body: `${vstup.autorJmeno.length > 0 ? vstup.autorJmeno : "Člen"}: ${nahled(vstup.text)}`,
-      url: `/chat?konverzace=${encodeURIComponent(vstup.klic)}`,
+      body: `${autor}: ${nahledTextu(vstup.text)}`,
+      url: odkazNaKonverzaci(vstup.klic),
     });
-  } catch {
-    /* The message is already stored. */
-  }
+  });
+}
+
+/** Sign-up or sign-off goes only to the trip organiser, never to themselves. */
+export async function oznamPrihlaseniOrganizatorovi(vstup: {
+  akce: "prihlaseni" | "odhlaseni";
+  vyprava: { id: string; nazev: string; organizatorId: string | null; kapacitaCelkem: number };
+  ucastnikId: string;
+  jmeno: string;
+  pocet: number;
+}): Promise<void> {
+  await bezpecne(async () => {
+    const prijemci = prijemciBezAutora([vstup.vyprava.organizatorId], vstup.ucastnikId);
+    await odesli(
+      prijemci,
+      teloPrihlaseni({
+        akce: vstup.akce,
+        vypravaId: vstup.vyprava.id,
+        nazev: vstup.vyprava.nazev,
+        jmeno: vstup.jmeno,
+        pocet: vstup.pocet,
+        kapacita: vstup.vyprava.kapacitaCelkem,
+      }),
+    );
+  });
+}
+
+/** New trip for every account except its author. */
+export async function oznamNovouVypravu(vstup: {
+  id: string;
+  nazev: string;
+  datum: string;
+  datumDo: string | null;
+  sraz: string;
+  autorId: string;
+}): Promise<void> {
+  await bezpecne(async () => {
+    const radky = await getDb().select({ id: users.id }).from(users);
+    const prijemci = prijemciBezAutora(
+      radky.map((radek) => radek.id),
+      vstup.autorId,
+    );
+    await odesli(prijemci, teloNoveVypravy(vstup));
+  });
+}
+
+/** Changed name, date or meeting point for everyone signed up, except the editor. */
+export async function oznamZmenuVypravy(vstup: {
+  id: string;
+  nazev: string;
+  zmeny: readonly ZmenaPoleVypravy[];
+  autorId: string;
+}): Promise<void> {
+  await bezpecne(async () => {
+    if (vstup.zmeny.length === 0) return;
+    const prijemci = prijemciBezAutora(await idPrihlasenych(vstup.id), vstup.autorId);
+    await odesli(prijemci, teloZmenyVypravy(vstup));
+  });
+}
+
+/**
+ * Cancelled trip. Participants are cascade-deleted with the trip,
+ * so the caller reads them before the DELETE and passes them in.
+ */
+export async function oznamZruseniVypravy(vstup: {
+  nazev: string;
+  datum: string;
+  datumDo: string | null;
+  prijemci: readonly string[];
+  autorId: string;
+}): Promise<void> {
+  await bezpecne(async () => {
+    await odesli(prijemciBezAutora(vstup.prijemci, vstup.autorId), teloZruseniVypravy(vstup));
+  });
+}
+
+/**
+ * Day-before reminder for signed-up members. Runs from a timer; the
+ * vypravy_pripominky row claims a trip date atomically, so restarts or a
+ * second instance never send it twice. A moved trip is reminded again.
+ */
+export async function posliPripominkyVyprav(ted: Date = new Date()): Promise<void> {
+  await bezpecne(async () => {
+    if (ctiVapid() === null || !jeCasNaPripominku(ted)) return;
+    const zitra = zitrekVPraze(ted);
+    const db = getDb();
+    const kandidati = await db
+      .select({ id: expeditions.id, nazev: expeditions.nazev, sraz: expeditions.sraz })
+      .from(expeditions)
+      .where(and(eq(expeditions.datum, zitra), ne(expeditions.stav, "proběhlá")));
+    for (const vyprava of kandidati) {
+      const zabrane = await db
+        .insert(vypravyPripominky)
+        .values({ expeditionId: vyprava.id, datum: zitra })
+        .onConflictDoUpdate({
+          target: vypravyPripominky.expeditionId,
+          set: { datum: zitra, odeslanoAt: new Date() },
+          setWhere: sql`${vypravyPripominky.datum} IS DISTINCT FROM ${zitra}`,
+        })
+        .returning({ id: vypravyPripominky.expeditionId });
+      if (zabrane.length === 0) continue;
+      await odesli(await idPrihlasenych(vyprava.id), teloPripominky(vyprava));
+    }
+  });
+}
+
+/** Checks for reminders every 15 minutes; the timer never keeps the process alive. */
+export function spustPripominkyVyprav(): void {
+  void posliPripominkyVyprav();
+  const casovac = setInterval(() => {
+    void posliPripominkyVyprav();
+  }, 15 * 60_000);
+  casovac.unref();
 }

@@ -146,7 +146,13 @@ export function vlaknaSeLisi(
       a.authorName !== b.authorName ||
       a.authorAvatarUrl !== b.authorAvatarUrl ||
       a.createdAt !== b.createdAt ||
-      a.autorId !== b.autorId
+      a.autorId !== b.autorId ||
+      (a.smazana === true) !== (b.smazana === true) ||
+      (a.upravenoAt ?? null) !== (b.upravenoAt ?? null) ||
+      a.prilohy.length !== b.prilohy.length ||
+      (a.odpovedNa?.id ?? null) !== (b.odpovedNa?.id ?? null) ||
+      (a.odpovedNa?.smazana ?? false) !== (b.odpovedNa?.smazana ?? false) ||
+      (a.odpovedNa?.text ?? "") !== (b.odpovedNa?.text ?? "")
     ) {
       return true;
     }

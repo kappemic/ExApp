@@ -386,7 +386,7 @@ describe("Mobil 360px — layout bez horizontálního scrollu", () => {
     expect(obsah).toContain('hodnota === "strava"');
     expect(obsah).toContain('hodnota === "heatmapa"');
     expect(obsah).toContain('hodnota === "statistiky"');
-    expect(obsah).toContain("<OznameniKarta />");
+    expect(obsah).toContain("<TlacitkoOznameni");
     expect(obsah).toContain("<StravaKarta");
   });
 

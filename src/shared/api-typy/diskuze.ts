@@ -105,6 +105,49 @@ export interface ApiZprava {
   /** Přílohy zprávy. Prázdné pole = zpráva bez souboru. */
   prilohy: ApiZpravaPriloha[];
   createdAt: string;
+  /** Smazaná u všech: text a přílohy jsou prázdné, klient ukáže „Zpráva byla smazána“. */
+  smazana?: boolean;
+  /** Poslední úprava autorem (ISO). Chybí / null = neupravená. */
+  upravenoAt?: string | null;
+  /** Citovaná zpráva, na kterou tahle odpovídá. Chybí / null = bez citace. */
+  odpovedNa?: ApiCitace | null;
+}
+
+/** Krátký náhled citované zprávy (text oříznutý na 140 znaků). */
+export interface ApiCitace {
+  id: string;
+  authorName: string;
+  text: string;
+  /** Citovaná zpráva je mezitím smazaná u všech. */
+  smazana: boolean;
+}
+
+/** Tabulka zprávy: vlákno výpravy + General/Důležité, soukromé, skupina. */
+export const DRUHY_ZPRAV = ["zprava", "soukroma", "skupina"] as const;
+export type DruhZpravy = (typeof DRUHY_ZPRAV)[number];
+
+export function jeDruhZpravy(hodnota: unknown): hodnota is DruhZpravy {
+  return typeof hodnota === "string" && (DRUHY_ZPRAV as readonly string[]).includes(hodnota);
+}
+
+/** PATCH úprava textu (jen autor, okno podle mazani-zprav). */
+export function upravitZpravuPath(druh: DruhZpravy, id: string): string {
+  return `/api/diskuze/zprava/${druh}/${encodeURIComponent(id)}`;
+}
+
+/** POST „Smazat u mě“: zpráva zmizí jen přihlášenému účtu. */
+export function skrytZpravuPath(druh: DruhZpravy, id: string): string {
+  return `/api/diskuze/zprava/${druh}/${encodeURIComponent(id)}/skryt`;
+}
+
+export interface UpravitZpravuRequest {
+  text: string;
+}
+
+export interface UpravitZpravuResponse {
+  ok: true;
+  text: string;
+  upravenoAt: string;
 }
 
 /** Query vlákna (`limit` default 50 / cap 100, `cursor` = id poslední zprávy). */

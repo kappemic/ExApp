@@ -92,6 +92,10 @@ export const zpravy = pgTable(
       .defaultNow(),
     /** Soft-delete adminem. NULL = viditelná zpráva. */
     smazanoAt: timestamp("smazano_at", { withTimezone: true }),
+    /** Reply quote: message in the same thread (FK + SET NULL in migration 0031). */
+    odpovedNaId: uuid("odpoved_na_id"),
+    /** Last edit by the author. NULL = never edited. */
+    upravenoAt: timestamp("upraveno_at", { withTimezone: true }),
   },
   (tabulka) => [
     index("idx_zpravy_expedice_created").on(

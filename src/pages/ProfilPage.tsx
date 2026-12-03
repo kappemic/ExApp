@@ -13,8 +13,7 @@ import { useAuth } from "../hooks/useAuth";
 import { nahratAvatar, useProfile } from "../hooks/useProfile";
 import ProfileForm from "../components/profil/ProfileForm";
 import { DlazdiceStatu, IdentitaProfilu, KARTA_UDAJU, ProfilovaKarta, RadekUdaje } from "../components/ProfilKusy";
-import Prepinac from "../components/Prepinac";
-import { maAktivniOdber, vypniOznameni, zapniOznameni } from "../lib/push-odber";
+import { useOznameniZarizeni } from "../hooks/useOznameniZarizeni";
 import { useSearchParams } from "react-router-dom";
 import { zobrazeniTelefonu } from "../shared/telefon";
 import { getMojeStatistiky } from "../lib/statistiky-api";
@@ -29,7 +28,7 @@ import {
   presmerujNaStravuAutorizaci,
 } from "../lib/strava-api";
 import { nactiCleny } from "../lib/admin-clenove";
-import { TLACITKO_PRIMARNI } from "../components/ovladani";
+import { TLACITKO_PRIMARNI, TLACITKO_SEKUNDARNI } from "../components/ovladani";
 
 /** Profil je jedna stránka bez záložek. Statistiky mají vlastní adresu (`?tab=statistiky`) v menu. */
 type ProfilPohled = "profil" | "statistiky";
@@ -148,7 +147,7 @@ function ProfilKarta({ avatar, onZmenitAvatar }: VlastnostiAvataru): JSX.Element
             <Ikona nazev="smartphone" className="size-[13px]" />
             Aplikace na plochu
           </p>
-          <p className="text-[11.5px] leading-[17px] text-mech">Otevře se na celou obrazovku a historie jde i bez sítě.</p>
+          <p className="text-[11.5px] leading-[17px] text-mech">Otevře se na celou obrazovku, historie jde i bez sítě a chodí oznámení.</p>
           <button
             type="button"
             onClick={() => setPlochaSheet(true)}
@@ -157,6 +156,7 @@ function ProfilKarta({ avatar, onZmenitAvatar }: VlastnostiAvataru): JSX.Element
             <Ikona nazev="download" className="size-3.5" />
             Nainstalovat aplikaci
           </button>
+          <TlacitkoOznameni trida="nahled-press inline-flex h-[38px] w-full items-center justify-center gap-[7px] rounded-[10px] border border-linka bg-povrch text-[12.5px] font-semibold text-inkoust hover:bg-povrch-2 disabled:opacity-60" />
         </div>
       </ProfilovaKarta>
       <PridatNaPlochuSheet otevreno={plochaSheet} onZavrit={() => setPlochaSheet(false)} />
@@ -168,56 +168,30 @@ function kmCislo(km: number): string {
   return km.toLocaleString("cs-CZ", { maximumFractionDigits: 1 });
 }
 
-/** Karta Oznámení: push v zařízení (jeden přepínač, server druhy zpráv nerozlišuje). */
-function OznameniKarta(): JSX.Element {
-  const [zapnuto, setZapnuto] = useState(false);
-  const [bezi, setBezi] = useState(false);
-  const [hlaska, setHlaska] = useState<string | null>(null);
-
-  useEffect(() => {
-    let platne = true;
-    void maAktivniOdber().then((aktivni) => {
-      if (platne) setZapnuto(aktivni);
-    });
-    return () => {
-      platne = false;
-    };
-  }, []);
-
-  async function prepnout(nove: boolean): Promise<void> {
-    if (bezi) return;
-    setBezi(true);
-    setHlaska(null);
-    const vysledek = nove ? await zapniOznameni() : await vypniOznameni();
-    setBezi(false);
-    if (!vysledek.ok) {
-      setHlaska(vysledek.chyba);
-      return;
-    }
-    setZapnuto(nove);
-  }
-
+/**
+ * Push v zařízení jako jedno tlačítko pod instalací aplikace.
+ * Zapnuté oznámení jde stejným tlačítkem vypnout.
+ */
+function TlacitkoOznameni({ trida }: { trida: string }): JSX.Element {
+  const { zapnuto, bezi, hlaska, prepnout } = useOznameniZarizeni();
   return (
-    <section
-      aria-labelledby="profil-oznameni"
-      className="overflow-hidden rounded-2xl border border-linka bg-povrch shadow-karta"
-    >
-      <h2
-        id="profil-oznameni"
-        className="border-b border-linka px-4 py-3.5 font-display text-base font-bold text-inkoust min-[90rem]:px-5 min-[90rem]:py-[18px] min-[90rem]:text-[17px] min-[90rem]:tracking-[-0.3px]"
+    <>
+      <button
+        type="button"
+        onClick={() => void prepnout()}
+        disabled={bezi}
+        aria-pressed={zapnuto}
+        className={trida}
       >
-        Oznámení
-      </h2>
-      <div className="flex items-center gap-4 px-4 py-1 min-[90rem]:px-5">
-        <span className="min-w-0 flex-1 py-2.5 text-[13.5px] font-semibold text-inkoust">Nové výpravy, přihlášky a chat</span>
-        <Prepinac zapnuto={zapnuto} onZmena={(nove) => void prepnout(nove)} popisek="Oznámení v zařízení" disabled={bezi} />
-      </div>
+        <Ikona nazev="bell" className="size-4" />
+        {zapnuto ? "Vypnout oznámení" : "Zapnout oznámení"}
+      </button>
       {hlaska !== null ? (
-        <p role="status" className="border-t border-linka px-4 py-3 text-[12.5px] text-mech min-[90rem]:px-5">
+        <p role="status" className="text-[12.5px] leading-snug text-mech">
           {hlaska}
         </p>
       ) : null}
-    </section>
+    </>
   );
 }
 
@@ -331,7 +305,7 @@ function OsobniPanel({
 
         <section className="flex flex-col gap-2.5 rounded-2xl border border-linka bg-povrch p-4 shadow-jemny">
           <h3 className="font-sans text-[15px] font-semibold tracking-normal text-inkoust">Aplikace na plochu</h3>
-          <p className="text-[13px] leading-[18px] text-mech">Otevře se na celou obrazovku a historie jde i bez sítě.</p>
+          <p className="text-[13px] leading-[18px] text-mech">Otevře se na celou obrazovku, historie jde i bez sítě a chodí oznámení.</p>
           <button
             type="button"
             className={`${TLACITKO_PRIMARNI} w-full`}
@@ -339,9 +313,9 @@ function OsobniPanel({
           >
             Nainstalovat aplikaci
           </button>
+          <TlacitkoOznameni trida={`${TLACITKO_SEKUNDARNI} w-full`} />
         </section>
 
-        <OznameniKarta />
         {strava}
         </>
         )}
@@ -669,9 +643,8 @@ export default function ProfilPage(): JSX.Element {
           <ProfilKarta avatar={avatar} onZmenitAvatar={zmenAvatar} />
         </div>
         <div className="flex min-w-0 flex-col gap-5 text-left">
-          {/* Počítač: oznámení a Strava vedle sebe nad údaji. Telefon je má v OsobniPanel. */}
-          <div className="hidden min-[90rem]:grid min-[90rem]:grid-cols-2 min-[90rem]:items-start min-[90rem]:gap-5">
-            <OznameniKarta />
+          {/* Počítač: Strava nad údaji. Telefon ji má v OsobniPanel, oznámení jsou u instalace aplikace. */}
+          <div className="hidden min-[90rem]:block">
             <StravaKarta navrat={navratZeStravy} />
           </div>
           <OsobniPanel

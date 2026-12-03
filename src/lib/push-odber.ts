@@ -4,7 +4,7 @@
  */
 import { apiBase } from "./api-base";
 import { ctiJsonTelo, jeRecord } from "./api-odpoved";
-import { PUSH_KLIC_PATH, PUSH_ODBER_PATH } from "../shared/api-typy/push";
+import { PUSH_KLIC_PATH, PUSH_ODBER_PATH, type PushOdhlaseniRequest } from "../shared/api-typy/push";
 
 export type VysledekOdberu = { ok: true } | { ok: false; chyba: string };
 
@@ -35,16 +35,41 @@ async function registrace(): Promise<ServiceWorkerRegistration> {
   ]);
 }
 
+/** Saves the browser subscription on the server (upsert, so repeating is safe). */
+async function ulozOdber(odber: PushSubscription): Promise<VysledekOdberu> {
+  const zaklad = apiBase();
+  if (zaklad.length === 0) return { ok: false, chyba: "Oznámení se nepodařilo uložit." };
+  const json = odber.toJSON();
+  const endpoint = json.endpoint;
+  const p256dh = json.keys?.p256dh;
+  const auth = json.keys?.auth;
+  if (typeof endpoint !== "string" || typeof p256dh !== "string" || typeof auth !== "string") {
+    return { ok: false, chyba: "Prohlížeč odběr nevytvořil." };
+  }
+  const ulozeni = await fetch(`${zaklad}${PUSH_ODBER_PATH}`, {
+    method: "POST",
+    credentials: "include",
+    headers: { Accept: "application/json", "Content-Type": "application/json" },
+    body: JSON.stringify({ endpoint, p256dh, auth }),
+  });
+  if (!ulozeni.ok) return { ok: false, chyba: "Oznámení se nepodařilo uložit." };
+  return { ok: true };
+}
+
 /**
  * Jestli zařízení opravdu odebírá push. Samotné povolení v prohlížeči nestačí:
  * dá se udělit a odběr pak selže (třeba když server nemá VAPID klíče).
+ * Odběr prohlížeče se zároveň znovu uloží na server: srovná to stav po
+ * neúspěšném uložení, po přihlášení jiným účtem i po smazání na serveru.
  */
 export async function maAktivniOdber(): Promise<boolean> {
   if (typeof Notification === "undefined" || Notification.permission !== "granted") return false;
   if (!("serviceWorker" in navigator) || !("PushManager" in window)) return false;
   try {
     const sw = await registrace();
-    return (await sw.pushManager.getSubscription()) !== null;
+    const odber = await sw.pushManager.getSubscription();
+    if (odber === null) return false;
+    return (await ulozOdber(odber)).ok;
   } catch {
     return false;
   }
@@ -81,21 +106,7 @@ export async function zapniOznameni(): Promise<VysledekOdberu> {
       userVisibleOnly: true,
       applicationServerKey: klicZBase64(verejny),
     });
-    const json = odber.toJSON();
-    const endpoint = json.endpoint;
-    const p256dh = json.keys?.p256dh;
-    const auth = json.keys?.auth;
-    if (typeof endpoint !== "string" || typeof p256dh !== "string" || typeof auth !== "string") {
-      return { ok: false, chyba: "Prohlížeč odběr nevytvořil." };
-    }
-    const ulozeni = await fetch(`${zaklad}${PUSH_ODBER_PATH}`, {
-      method: "POST",
-      credentials: "include",
-      headers: { Accept: "application/json", "Content-Type": "application/json" },
-      body: JSON.stringify({ endpoint, p256dh, auth }),
-    });
-    if (!ulozeni.ok) return { ok: false, chyba: "Oznámení se nepodařilo uložit." };
-    return { ok: true };
+    return await ulozOdber(odber);
   } catch {
     return {
       ok: false,
@@ -107,13 +118,22 @@ export async function zapniOznameni(): Promise<VysledekOdberu> {
 export async function vypniOznameni(): Promise<VysledekOdberu> {
   const zaklad = apiBase();
   try {
+    let endpoint: string | null = null;
     if ("serviceWorker" in navigator) {
       const sw = await registrace();
       const odber = await sw.pushManager.getSubscription();
+      endpoint = odber?.endpoint ?? null;
       await odber?.unsubscribe();
     }
-    if (zaklad.length > 0) {
-      await fetch(`${zaklad}${PUSH_ODBER_PATH}`, { method: "DELETE", credentials: "include" });
+    // Bez endpointu by server smazal odběry všech zařízení účtu.
+    if (zaklad.length > 0 && endpoint !== null) {
+      const telo: PushOdhlaseniRequest = { endpoint };
+      await fetch(`${zaklad}${PUSH_ODBER_PATH}`, {
+        method: "DELETE",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(telo),
+      });
     }
     return { ok: true };
   } catch {

@@ -1,6 +1,9 @@
 /**
  * Custom chat groups: create, delete, role read/write, and threads.
  */
+import { ctiOdpovedNaId, doplnStavZprav, HLASKA_SPATNA_ODPOVED, overOdpoved } from "./zpravy-stav";
+import { maVlastniZpravyBezLimitu } from "../../src/shared/mazani-zprav";
+import { oznamZmenuKonverzace } from "./zive-udalosti";
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import type { Express, Request, Response } from "express";
 import {
@@ -470,7 +473,8 @@ export function registrujSkupiny(app: Express): void {
               .from(skupinaZpravy)
               .where(eq(skupinaZpravy.skupinaId, id))
               .orderBy(asc(skupinaZpravy.createdAt), asc(skupinaZpravy.id));
-            const viditelne = radky.filter((radek) => radek.smazanoAt === null);
+            // Tombstones stay; doplnStavZprav empties them and drops hidden ones.
+            const viditelne = radky;
             const profily = await nactiProfily(
               db,
               viditelne.map((radek) => radek.autorId ?? "").filter((hodnota) => hodnota.length > 0),
@@ -489,7 +493,7 @@ export function registrujSkupiny(app: Express): void {
               const zprava = naZpravu(radek, autor, prilohy.get(radek.id) ?? []);
               if (zprava !== null) zpravy.push(zprava);
             }
-            res.json({ zpravy, nextCursor: null });
+            res.json({ zpravy: await doplnStavZprav(db, "skupina", zpravy, uzivatel.id), nextCursor: null });
           } catch {
             posliChybu(res, "VNITRNI_CHYBA", "Zprávy skupiny se nepodařilo načíst.");
           }
@@ -552,6 +556,11 @@ export function registrujSkupiny(app: Express): void {
               posliChybu(res, "ZAKAZANO", "Do téhle skupiny smíš jen číst.");
               return;
             }
+            const odpovedNaId = await overOdpoved(db, { druh: "skupina", skupinaId: id }, ctiOdpovedNaId(nactene));
+            if (odpovedNaId === false) {
+              posliChybu(res, "VALIDATION_ERROR", HLASKA_SPATNA_ODPOVED, { odpovedNaId: [HLASKA_SPATNA_ODPOVED] });
+              return;
+            }
             const profilRadky = await db
               .select({
                 jmeno: users.jmeno,
@@ -586,6 +595,7 @@ export function registrujSkupiny(app: Express): void {
                     autorId: uzivatel.id,
                     autorJmeno: jmeno,
                     text,
+                    odpovedNaId,
                   })
                   .returning();
                 return vlozene[0];
@@ -609,7 +619,9 @@ export function registrujSkupiny(app: Express): void {
               posliChybu(res, "VNITRNI_CHYBA", "Zprávu se nepodařilo odeslat.");
               return;
             }
-            res.status(201).json({ zprava });
+            const [sCitaci] = await doplnStavZprav(db, "skupina", [zprava], uzivatel.id);
+            res.status(201).json({ zprava: sCitaci ?? zprava });
+            oznamZmenuKonverzace(klicSkupiny(id));
           } catch (chyba: unknown) {
             if (chyba instanceof ChybiUlozistePriloh) {
               posliChybu(res, "FOTKY_NEJSOU_NASTAVENE", FOTKY_NEJSOU_NASTAVENE_ZPRAVA);
@@ -653,6 +665,7 @@ export function registrujSkupiny(app: Express): void {
             const duvod = hlaskaZakazuSmazani({
               jeAdmin: jeAdminUcet(uzivatel),
               jeAutor: radek.autorId !== null && radek.autorId === uzivatel.id,
+              bezLimitu: maVlastniZpravyBezLimitu(uzivatel),
               createdAt: radek.createdAt,
             });
             if (duvod !== null) {
@@ -669,6 +682,7 @@ export function registrujSkupiny(app: Express): void {
               return;
             }
             res.json({ ok: true });
+            oznamZmenuKonverzace(klicSkupiny(id));
           } catch {
             posliChybu(res, "VNITRNI_CHYBA", "Zprávu se nepodařilo smazat.");
           }

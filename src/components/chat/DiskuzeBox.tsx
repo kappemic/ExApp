@@ -27,12 +27,15 @@ import {
   maScrollovatNaNove,
   type VysledekSlouceni,
 } from "../../lib/zive-vlakno";
+import { poslouchejZmeny, tykaSeKonverzace } from "../../lib/zive-udalosti";
 import { optimistickePrilohy, pridejPrilohy } from "../../lib/prilohy-zpravy";
 import { prizpusobVyskuPole } from "../../lib/vyska-pole";
 import { nactiFotkyVlakna, seskupRadkyVlakna } from "../../lib/chat-fotky";
 import { VALIDACE } from "../../shared/api-types";
-import { smiSmazatZpravu } from "../../shared/mazani-zprav";
+import { useAkceZprav } from "../../hooks/useAkceZprav";
+import { citaceZeZpravy } from "../../lib/zpravy-akce";
 import ZpravaBublina from "./ZpravaBublina";
+import PruhNadPolem from "./PruhNadPolem";
 
 function stejnyDen(aIso: string, bIso: string): boolean {
   const a = new Date(aIso);
@@ -177,7 +180,7 @@ export default function DiskuzeBox({
   nazevVypravy,
   organizatorId = null,
 }: DiskuzeBoxProps): JSX.Element {
-  const { user, isAdmin } = useAuth();
+  const { user } = useAuth();
   const nadpisId: string = useId();
   const composerId: string = useId();
   const pocitadloId: string = useId();
@@ -207,8 +210,6 @@ export default function DiskuzeBox({
   const [chybaSouboru, setChybaSouboru] = useState<string | null>(null);
   const [odesilaSe, setOdesilaSe] = useState<boolean>(false);
   const [chybaOdeslani, setChybaOdeslani] = useState<string | null>(null);
-  const [mazeId, setMazeId] = useState<string | null>(null);
-  const [chybaMazani, setChybaMazani] = useState<string | null>(null);
   const [oznameni, setOznamenie] = useState<string | null>(null);
   const [tedMs, setTedMs] = useState<number>(() => Date.now());
   const [odchazejici, setOdchazejici] = useState<ReadonlySet<string>>(new Set());
@@ -303,7 +304,6 @@ export default function DiskuzeBox({
     scrollNaKonecRef.current = true;
     setText("");
     setChybaOdeslani(null);
-    setChybaMazani(null);
     setOznamenie(null);
     void nacti();
   }, [nacti]);
@@ -316,6 +316,12 @@ export default function DiskuzeBox({
       void obnovTise();
     };
     const timer: number = window.setInterval(tik, INTERVAL_ZIVYCH_ZPRAV_MS);
+    // Live event = immediate refresh; the interval stays as a backup.
+    const odhlasZive = prihlasen
+      ? poslouchejZmeny((udalost) => {
+          if (tykaSeKonverzace(udalost, `expedice:${idVypravy}`)) tik();
+        })
+      : null;
     const naViditelnost = (): void => {
       if (!document.hidden) tik();
     };
@@ -324,10 +330,11 @@ export default function DiskuzeBox({
     return () => {
       zruseno = true;
       window.clearInterval(timer);
+      odhlasZive?.();
       document.removeEventListener("visibilitychange", naViditelnost);
       window.removeEventListener("focus", naViditelnost);
     };
-  }, [stav, obnovTise]);
+  }, [stav, obnovTise, prihlasen, idVypravy]);
 
   /* Scroll only this thread. Stay put when the reader has moved up,
      unless the new message is theirs. */
@@ -387,11 +394,21 @@ export default function DiskuzeBox({
 
   async function naOdeslat(udalost: FormEvent<HTMLFormElement>): Promise<void> {
     udalost.preventDefault();
+    if (akceZprav.uprava !== null) {
+      if (odesilaSe || !muzeOdeslat(text, false, 0)) return;
+      setOdesilaSe(true);
+      const ulozeno = await akceZprav.ulozUpravu(text.trim());
+      setOdesilaSe(false);
+      if (ulozeno) setText("");
+      return;
+    }
     if (!muzeOdeslat(text, odesilaSe, soubory.length)) return;
     const vybrane: File[] = soubory;
+    const odpovedNa: ApiZprava | null = akceZprav.odpoved;
     const docasna: ApiZprava = {
       ...vytvorOptimistickouZpravu(idVypravy, mojeId, text),
       prilohy: optimistickePrilohy(vybrane),
+      odpovedNa: odpovedNa === null ? null : citaceZeZpravy(odpovedNa),
     };
     scrollNaKonecRef.current = true;
     setZpravy((prev) => aplikujOptimistickyInsert(prev, docasna));
@@ -401,7 +418,7 @@ export default function DiskuzeBox({
     setChybaOdeslani(null);
     setOznamenie(null);
     setOdesilaSe(true);
-    const vysledek = await posliZpravu(idVypravy, docasna.text, vybrane);
+    const vysledek = await posliZpravu(idVypravy, docasna.text, vybrane, odpovedNa?.id);
     setOdesilaSe(false);
     if (!vysledek.ok) {
       setZpravy((prev) => aplikujRollback(prev, docasna.id));
@@ -415,6 +432,7 @@ export default function DiskuzeBox({
     setZpravy((prev) =>
       potvrdOptimistickouZpravu(prev, docasna.id, vysledek.data.zprava),
     );
+    if (odpovedNa !== null) akceZprav.zrusOdpoved();
     setOznamenie("Zpráva odeslána.");
     /* Krok 3 — trigger onSend: vlastní zpráva vlákno rovnou přečte. */
     oznacenoRef.current = idVypravy;
@@ -454,27 +472,42 @@ export default function DiskuzeBox({
     });
   }
 
-  async function naSmazat(idZpravy: string): Promise<void> {
-    if (mazeId !== null) return;
-    const puvodni: ApiZprava | undefined = zpravy.find((z) => z.id === idZpravy);
-    if (puvodni === undefined) return;
-    setMazeId(idZpravy);
-    skrytRef.current.add(idZpravy);
-    drzetRef.current.delete(idZpravy);
-    setChybaMazani(null);
-    setOznamenie(null);
-    oznacOdchod(idZpravy);
-    const vysledek = await smazZpravu(idVypravy, idZpravy);
-    setMazeId(null);
-    if (!vysledek.ok) {
-      skrytRef.current.delete(idZpravy);
-      zrusOdchod(idZpravy);
-      setZpravy((prev) => vratZpravu(prev, puvodni));
-      setChybaMazani(vysledek.chyba);
-      return;
-    }
-    setOznamenie("Zpráva smazána.");
-  }
+  const doComposeru = useCallback((novy: string): void => {
+    setText(novy);
+    requestAnimationFrame(() => {
+      const pole = poleRef.current;
+      if (pole === null) return;
+      pole.focus({ preventScroll: true });
+      pole.setSelectionRange(novy.length, novy.length);
+    });
+  }, []);
+
+  const akceZprav = useAkceZprav({
+    druh: "zprava",
+    klicVlakna: `expedice:${idVypravy}`,
+    zpravy,
+    setZpravy,
+    currentUserId: mojeId,
+    smiPsat: prihlasen,
+    jeSoukrome: false,
+    tedMs,
+    smazUVsech: (id) => smazZpravu(idVypravy, id),
+    skryjLokalne: (id) => {
+      skrytRef.current.add(id);
+      drzetRef.current.delete(id);
+      oznacOdchod(id);
+    },
+    vratLokalne: (zprava) => {
+      skrytRef.current.delete(zprava.id);
+      zrusOdchod(zprava.id);
+      setZpravy((prev) => vratZpravu(prev, zprava));
+    },
+    zapomen: (id) => {
+      drzetRef.current.delete(id);
+    },
+    doComposeru,
+  });
+  const upravuje: boolean = akceZprav.uprava !== null;
 
   const sirokaObrazovka =
     typeof window !== "undefined" &&
@@ -530,6 +563,11 @@ export default function DiskuzeBox({
               {oznameni}
             </p>
           )}
+          {akceZprav.hlaska !== null && (
+            <p role="status" className="sr-only">
+              {akceZprav.hlaska}
+            </p>
+          )}
           {/* Thread scrolls on its own. The composer sits underneath,
               so typing does not move the messages. Height follows the
               text and only stops at the cap. */}
@@ -571,12 +609,7 @@ export default function DiskuzeBox({
                 const dalsi = radek.druh === "davka" ? radek.zpravy.slice(1) : [];
                 const jeMoje: boolean =
                   mojeId !== null && zprava.autorId === mojeId;
-                const muzeMazat: boolean = smiSmazatZpravu({
-                  jeAdmin: isAdmin,
-                  jeAutor: jeMoje,
-                  createdAt: zprava.createdAt,
-                  ted: new Date(tedMs),
-                });
+                const cile: readonly ApiZprava[] = radek.druh === "davka" ? radek.zpravy : [zprava];
                 return (
                   <ZpravaBublina
                     key={zprava.id}
@@ -590,31 +623,17 @@ export default function DiskuzeBox({
                       organizatorId !== null && zprava.autorId === organizatorId
                     }
                     jeMoje={jeMoje}
-                    muzeMazat={muzeMazat && !zprava.id.startsWith("optimistic-")}
-                    lzeSmazat={(id) => {
-                      const cil = (radek.druh === "davka" ? radek.zpravy : [zprava]).find(
-                        (polozka) => polozka.id === id,
-                      );
-                      if (cil === undefined || cil.id.startsWith("optimistic-")) return false;
-                      return smiSmazatZpravu({
-                        jeAdmin: isAdmin,
-                        jeAutor: mojeId !== null && cil.autorId === mojeId,
-                        createdAt: cil.createdAt,
-                        ted: new Date(tedMs),
-                      });
-                    }}
-                    mazeSe={mazeId === zprava.id}
-                    mazeId={mazeId}
+                    akce={akceZprav.akceProRadek(cile)}
+                    onAkce={(akce) => akceZprav.spust(akce, cile)}
                     odchazi={odchazejici.has(zprava.id)}
-                    onSmazat={(id) => void naSmazat(id)}
                     onOtevriObrazek={(prilohaId) => void lightroom.otevri(prilohaId)}
                   />
                 );
               })}
               </ul>
-            {chybaMazani !== null && (
+            {akceZprav.chyba !== null && (
               <p role="alert" className="mt-2 text-sm font-semibold text-red-800">
-                {chybaMazani}
+                {akceZprav.chyba}
               </p>
             )}
           </div>
@@ -630,12 +649,29 @@ export default function DiskuzeBox({
               <label htmlFor={composerId} className="sr-only">
                 Napsat vzkaz
               </label>
-              <TacekPriloh soubory={soubory} disabled={odesilaSe} onOdebrat={naOdebratSoubor} />
+              {upravuje && akceZprav.uprava !== null ? (
+                <PruhNadPolem
+                  druh="uprava"
+                  autor=""
+                  text={akceZprav.uprava.text}
+                  onZrusit={akceZprav.zrusUpravu}
+                />
+              ) : akceZprav.odpoved !== null ? (
+                <PruhNadPolem
+                  druh="odpoved"
+                  autor={vyberAutorPopisek(akceZprav.odpoved, mojeId)}
+                  text={akceZprav.odpoved.text}
+                  onZrusit={akceZprav.zrusOdpoved}
+                />
+              ) : null}
+              {upravuje ? null : <TacekPriloh soubory={soubory} disabled={odesilaSe} onOdebrat={naOdebratSoubor} />}
               <div className="flex min-w-0 items-end gap-2 max-[90rem]:rounded-xl max-[90rem]:border max-[90rem]:border-linka max-[90rem]:bg-povrch transition-colors motion-reduce:transition-none max-[90rem]:has-[textarea:focus]:border-pole">
               {/* Telefon: obrázek nejde vložit ze schránky, proto sponka navíc proti návrhu. */}
-              <span className="min-[90rem]:hidden">
-                <TlacitkoPrilohy vzhled="tichy" disabled={odesilaSe} onVyber={naVyberSouboru} />
-              </span>
+              {upravuje ? null : (
+                <span className="min-[90rem]:hidden">
+                  <TlacitkoPrilohy vzhled="tichy" disabled={odesilaSe} onVyber={naVyberSouboru} />
+                </span>
+              )}
               <div className="flex min-w-0 flex-1 items-end max-[90rem]:pr-1 min-[90rem]:px-3 min-[90rem]:rounded-[10px] min-[90rem]:border min-[90rem]:border-transparent min-[90rem]:bg-povrch-2 transition-colors motion-reduce:transition-none min-[90rem]:has-[textarea:focus]:border-pole">
                 <textarea
                   ref={poleRef}
@@ -646,14 +682,14 @@ export default function DiskuzeBox({
                   }}
                   onPaste={(e) => {
                     const obrazky = [...e.clipboardData.files];
-                    if (obrazky.length === 0) return;
+                    if (obrazky.length === 0 || upravuje) return;
                     e.preventDefault();
                     naVyberSouboru(obrazky);
                   }}
                   onKeyDown={(e) => {
                     if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;
                     e.preventDefault();
-                    if (!muzeOdeslat(text, odesilaSe, soubory.length)) return;
+                    if (!muzeOdeslat(text, odesilaSe, upravuje ? 0 : soubory.length)) return;
                     e.currentTarget.form?.requestSubmit();
                   }}
                   rows={1}
@@ -667,16 +703,16 @@ export default function DiskuzeBox({
               </div>
                 <button
                   type="submit"
-                  disabled={!muzeOdeslat(text, odesilaSe, soubory.length)}
+                  disabled={!muzeOdeslat(text, odesilaSe, upravuje ? 0 : soubory.length)}
                   aria-label={
-                    odesilaSe ? "Odesílání probíhá…" : "Poslat zprávu do diskuze"
+                    odesilaSe ? "Odesílání probíhá…" : upravuje ? "Uložit úpravu zprávy" : "Poslat zprávu do diskuze"
                   }
                   title={
-                    odesilaSe ? "Odesílání probíhá…" : "Poslat zprávu do diskuze"
+                    odesilaSe ? "Odesílání probíhá…" : upravuje ? "Uložit úpravu zprávy" : "Poslat zprávu do diskuze"
                   }
                   className="nahled-poslat inline-flex h-11 min-h-[44px] shrink-0 items-center justify-center rounded-[10px] px-3 text-sm font-semibold text-smrk min-[90rem]:h-10 min-[90rem]:min-h-10 min-[90rem]:bg-smrk min-[90rem]:px-3.5 min-[90rem]:text-[12.5px] min-[90rem]:text-povrch [touch-action:manipulation] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-smrk disabled:cursor-not-allowed disabled:opacity-50"
                 >
-                  {odesilaSe ? "…" : "Poslat"}
+                  {odesilaSe ? "…" : upravuje ? "Uložit" : "Poslat"}
                 </button>
               </div>
               {chybaSouboru !== null && (
@@ -717,6 +753,7 @@ export default function DiskuzeBox({
           )}
         </>
       )}
+      {akceZprav.dialogy}
       {lightroom.otevreno ? (
         <ChatLightroom
           nazev={nazevVypravy ?? "výprava"}

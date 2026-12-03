@@ -2,6 +2,8 @@
  * Discussion, conversation, and attachment HTTP routes.
  */
 
+import { ctiOdpovedNaId, doplnStavZprav, HLASKA_SPATNA_ODPOVED, overOdpoved } from "./zpravy-stav";
+import { maVlastniZpravyBezLimitu } from "../../src/shared/mazani-zprav";
 import {
   and,
   asc,
@@ -46,6 +48,7 @@ import {
   vnitrniChyba,
 } from "./chyby";
 import { oznameSoukromou, oznameZminky } from "./push";
+import { oznamZmenuKonverzace } from "./zive-udalosti";
 import {
   FOTKY_NEJSOU_NASTAVENE_ZPRAVA,
   ctiR2Nastaveni,
@@ -254,7 +257,8 @@ export function registrujDiskuzi(app: Express): void {
           posliChybu(res, "NENALEZENO", "Výprava nenalezena.");
           return;
         }
-        const filtr = and(eq(zpravy.expediceId, id), isNull(zpravy.smazanoAt));
+        // Deleted rows stay as tombstones, doplnStavZprav empties them.
+        const filtr = and(eq(zpravy.expediceId, id));
         if (filtr === undefined) {
           vnitrniChyba(res);
           return;
@@ -279,7 +283,7 @@ export function registrujDiskuzi(app: Express): void {
           if (api !== null) zpravyStranky.push(api);
         }
         const telo: ZpravyListResponse = {
-          zpravy: zpravyStranky,
+          zpravy: await doplnStavZprav(db, "zprava", zpravyStranky, (req as AutentizovanyRequest).uzivatel.id),
           nextCursor: stranka.nextCursor,
         };
         res.json(telo);
@@ -327,11 +331,12 @@ export function registrujDiskuzi(app: Express): void {
           try {
             const db = getDb();
             const nalezene = await db
-              .select({ id: expeditions.id })
+              .select({ id: expeditions.id, nazev: expeditions.nazev })
               .from(expeditions)
               .where(eq(expeditions.id, id))
               .limit(1);
-            if (nalezene.length === 0) {
+            const vyprava = nalezene[0];
+            if (vyprava === undefined) {
               posliChybu(res, "NENALEZENO", "Výprava nenalezena.");
               return;
             }
@@ -359,6 +364,15 @@ export function registrujDiskuzi(app: Express): void {
                   };
             const snapshot: string =
               autorProfil === null ? "" : slozZobrazovaneJmeno(autorProfil);
+            const odpovedNaId = await overOdpoved(
+              db,
+              { druh: "zprava", kanal: "expedice", expediceId: id },
+              ctiOdpovedNaId(nactene),
+            );
+            if (odpovedNaId === false) {
+              posliChybu(res, "VALIDATION_ERROR", HLASKA_SPATNA_ODPOVED, { odpovedNaId: [HLASKA_SPATNA_ODPOVED] });
+              return;
+            }
             const nove = await zalozZpravuSPrilohami(
               ctiR2Nastaveni(prostredi()),
               soubory,
@@ -373,6 +387,7 @@ export function registrujDiskuzi(app: Express): void {
                     autorId,
                     autorJmeno: snapshot,
                     text,
+                    odpovedNaId,
                   })
                   .returning();
                 return vlozene[0];
@@ -384,8 +399,17 @@ export function registrujDiskuzi(app: Express): void {
               vnitrniChyba(res);
               return;
             }
-            const telo: PosliZpravuResponse = { zprava: api };
+            const [sCitaci] = await doplnStavZprav(db, "zprava", [api], autorId);
+            const telo: PosliZpravuResponse = { zprava: sCitaci ?? api };
             res.status(201).json(telo);
+            oznamZmenuKonverzace(`expedice:${id}`);
+            void oznameZminky({
+              text,
+              autorId,
+              autorJmeno: snapshot,
+              kanal: "expedice",
+              vyprava: { id: vyprava.id, nazev: vyprava.nazev },
+            });
           } catch (chyba: unknown) {
             if (chyba instanceof ChybiUlozistePriloh) {
               posliChybu(res, "FOTKY_NEJSOU_NASTAVENE", FOTKY_NEJSOU_NASTAVENE_ZPRAVA);
@@ -426,6 +450,7 @@ export function registrujDiskuzi(app: Express): void {
             const pravo = {
               jeAdmin: jeAdminUcet(uzivatel),
               jeAutor,
+              bezLimitu: maVlastniZpravyBezLimitu(uzivatel),
               createdAt: radek.createdAt,
             };
             const duvod = hlaskaZakazuSmazani(pravo);
@@ -444,6 +469,7 @@ export function registrujDiskuzi(app: Express): void {
             }
             const telo: SmazatZpravuResponse = { ok: true };
             res.json(telo);
+            oznamZmenuKonverzace(`expedice:${id}`);
           } catch {
             vnitrniChyba(res);
           }
@@ -491,11 +517,8 @@ export function registrujDiskuzi(app: Express): void {
       const cursor = ctiCursorZprav(dotaz);
       try {
         const db = getDb();
-        const filtr = and(
-          eq(zpravy.kanal, kanal),
-          isNull(zpravy.expediceId),
-          isNull(zpravy.smazanoAt),
-        );
+        // Deleted rows stay as tombstones, doplnStavZprav empties them.
+        const filtr = and(eq(zpravy.kanal, kanal), isNull(zpravy.expediceId));
         if (filtr === undefined) {
           vnitrniChyba(res);
           return;
@@ -520,7 +543,7 @@ export function registrujDiskuzi(app: Express): void {
           if (api !== null) zpravyStranky.push(api);
         }
         const telo: ZpravyListResponse = {
-          zpravy: zpravyStranky,
+          zpravy: await doplnStavZprav(db, "zprava", zpravyStranky, (req as AutentizovanyRequest).uzivatel.id),
           nextCursor: stranka.nextCursor,
         };
         res.json(telo);
@@ -563,6 +586,7 @@ export function registrujDiskuzi(app: Express): void {
             const duvod = hlaskaZakazuSmazani({
               jeAdmin: jeAdminUcet(uzivatel),
               jeAutor: radek.autorId !== null && radek.autorId === uzivatel.id,
+              bezLimitu: maVlastniZpravyBezLimitu(uzivatel),
               createdAt: radek.createdAt,
             });
             if (duvod !== null) {
@@ -579,6 +603,7 @@ export function registrujDiskuzi(app: Express): void {
               return;
             }
             res.json({ ok: true });
+            oznamZmenuKonverzace(radek.kanal);
           } catch {
             vnitrniChyba(res);
           }
@@ -666,6 +691,15 @@ export function registrujDiskuzi(app: Express): void {
                   };
             const snapshot: string =
               autorProfil === null ? "" : slozZobrazovaneJmeno(autorProfil);
+            const odpovedNaId = await overOdpoved(
+              db,
+              { druh: "zprava", kanal, expediceId: null },
+              ctiOdpovedNaId(nactene),
+            );
+            if (odpovedNaId === false) {
+              posliChybu(res, "VALIDATION_ERROR", HLASKA_SPATNA_ODPOVED, { odpovedNaId: [HLASKA_SPATNA_ODPOVED] });
+              return;
+            }
             const nove = await zalozZpravuSPrilohami(
               ctiR2Nastaveni(prostredi()),
               soubory,
@@ -680,6 +714,7 @@ export function registrujDiskuzi(app: Express): void {
                     autorId: uzivatel.id,
                     autorJmeno: snapshot,
                     text,
+                    odpovedNaId,
                   })
                   .returning();
                 return vlozene[0];
@@ -691,16 +726,19 @@ export function registrujDiskuzi(app: Express): void {
               vnitrniChyba(res);
               return;
             }
-            const odpoved: PosliGlobalZpravuResponse = { zprava: api };
+            const [sCitaci] = await doplnStavZprav(db, "zprava", [api], uzivatel.id);
+            const odpoved: PosliGlobalZpravuResponse = { zprava: sCitaci ?? api };
+            res.status(201).json(odpoved);
+            oznamZmenuKonverzace(kanal);
             if (kanal === "general" || kanal === "dulezite") {
-              await oznameZminky({
+              // Push až po odpovědi, odeslání na zařízení nezdrží zprávu.
+              void oznameZminky({
                 text,
                 autorId: uzivatel.id,
                 autorJmeno: snapshot,
                 kanal,
               });
             }
-            res.status(201).json(odpoved);
             if (kanal === "dulezite") {
               // Fail-open: až po odpovědi klientovi, chyba Discordu request neshodí.
               void oznamNaDiscord(
@@ -803,6 +841,11 @@ export function registrujDiskuzi(app: Express): void {
             }
             const autor = profily.get(ja.toLowerCase()) ?? null;
             const jmeno = autor === null ? "" : slozZobrazovaneJmeno(autor);
+            const odpovedNaId = await overOdpoved(db, { druh: "soukroma", klic }, ctiOdpovedNaId(nactene));
+            if (odpovedNaId === false) {
+              posliChybu(res, "VALIDATION_ERROR", HLASKA_SPATNA_ODPOVED, { odpovedNaId: [HLASKA_SPATNA_ODPOVED] });
+              return;
+            }
             const radek = await zalozZpravuSPrilohami(
               ctiR2Nastaveni(prostredi()),
               soubory,
@@ -816,6 +859,7 @@ export function registrujDiskuzi(app: Express): void {
                     autorId: ja,
                     autorJmeno: jmeno,
                     text,
+                    odpovedNaId,
                   })
                   .returning();
                 return vlozene[0];
@@ -827,13 +871,14 @@ export function registrujDiskuzi(app: Express): void {
               vnitrniChyba(res);
               return;
             }
-            await oznameSoukromou({
+            res.status(201).json({ zprava });
+            oznamZmenuKonverzace(klic);
+            void oznameSoukromou({
               partnerId,
               autorJmeno: jmeno,
               text,
               klic,
             });
-            res.status(201).json({ zprava });
           } catch (chyba: unknown) {
             if (chyba instanceof ChybiUlozistePriloh) {
               posliChybu(res, "FOTKY_NEJSOU_NASTAVENE", FOTKY_NEJSOU_NASTAVENE_ZPRAVA);
@@ -872,6 +917,7 @@ export function registrujDiskuzi(app: Express): void {
             const duvod = hlaskaZakazuSmazani({
               jeAdmin: jeAdminUcet(uzivatel),
               jeAutor: radek.autorId !== null && radek.autorId === uzivatel.id,
+              bezLimitu: maVlastniZpravyBezLimitu(uzivatel),
               createdAt: radek.createdAt,
             });
             if (duvod !== null) {
@@ -888,6 +934,7 @@ export function registrujDiskuzi(app: Express): void {
               return;
             }
             res.json({ ok: true });
+            oznamZmenuKonverzace(radek.klic);
           } catch {
             vnitrniChyba(res);
           }

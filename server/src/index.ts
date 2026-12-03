@@ -33,6 +33,9 @@ import { registrujUcty, smazExpirovaneKody } from "./ucty-routes";
 import { srovnejStavyObsazenosti } from "./vypravy";
 import { registrujVypravy } from "./vypravy-routes";
 import { registrujPush } from "./push-routes";
+import { spustPripominkyVyprav } from "./push";
+import { registrujZiveUdalosti } from "./zive-udalosti";
+import { registrujAkceZprav } from "./zpravy-akce-routes";
 import { registrujDiscord } from "./discord-routes";
 import { registrujOpravneni } from "./opravneni-routes";
 import { registrujZpevnik } from "./zpevnik-routes";
@@ -107,6 +110,8 @@ registrujSkupiny(app);
 registrujCestaSnimky(app);
 registrujZpevnik(app);
 registrujPush(app);
+registrujZiveUdalosti(app);
+registrujAkceZprav(app);
 registrujDiscord(app);
 registrujOpravneni(app);
 
@@ -139,4 +144,5 @@ app.listen(port, host, () => {
     void smazExpirovaneKody().catch(() => undefined);
   }, 60_000);
   cisteniKodu.unref();
+  spustPripominkyVyprav();
 });

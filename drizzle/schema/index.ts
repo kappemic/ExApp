@@ -15,6 +15,8 @@ export type { ClenRow, NewClenRow } from "./clenove";
 export { expeditions } from "./expeditions";
 export type { ExpeditionRow, NewExpeditionRow } from "./expeditions";
 export { participants } from "./participants";
+export { vypravyPripominky } from "./vypravy_pripominky";
+export { skryteZpravy } from "./skryte_zpravy";
 export type { Participant, NewParticipant } from "./participants";
 export { photos } from "./photos";
 export type { Photo, NewPhoto } from "./photos";

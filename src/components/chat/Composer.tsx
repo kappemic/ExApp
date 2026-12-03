@@ -1,5 +1,5 @@
 import Ikona from "../Ikona";
-import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type JSX, type KeyboardEvent } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type JSX, type KeyboardEvent, type ReactNode } from "react";
 import { pridejPrilohy } from "../../lib/prilohy-zpravy";
 import { prizpusobVyskuPole } from "../../lib/vyska-pole";
 import { VALIDACE } from "../../shared/api-types";
@@ -20,8 +20,15 @@ export interface ComposerProps {
   onOdeslat: (text: string, soubory: readonly File[]) => void;
   /** Testovací háček pro autofokus po přepnutí threadu. */
   autoFocus?: boolean;
-  /** Vrátí text a soubory do pole, když server odeslání odmítl. */
-  navratTextu?: { token: number; text: string; soubory?: readonly File[] } | null;
+  /**
+   * Vrátí text a soubory do pole, když server odeslání odmítl. Úprava zprávy
+   * tudy předvyplní text; `fokus` pak přesune kurzor do pole na konec.
+   */
+  navratTextu?: { token: number; text: string; soubory?: readonly File[]; fokus?: boolean } | null;
+  /** Pruh nad polem: odpověď na zprávu nebo úprava. */
+  nadPolem?: ReactNode;
+  /** Úprava zprávy: bez příloh, tlačítko ukládá. */
+  rezimUpravy?: boolean;
   /** Global chats can mention a person or a role. */
   zminky?: boolean;
   clenove?: readonly { id: string; jmeno: string }[];
@@ -80,6 +87,8 @@ export default function Composer({
   zminky = false,
   clenove = [],
   pretazene = null,
+  nadPolem = null,
+  rezimUpravy = false,
 }: ComposerProps): JSX.Element {
   const [text, setText] = useState<string>("");
   const [caret, setCaret] = useState(0);
@@ -100,6 +109,13 @@ export default function Composer({
     if (navratTextu === null) return;
     setText(navratTextu.text);
     if (navratTextu.soubory !== undefined) setSoubory([...navratTextu.soubory]);
+    if (navratTextu.fokus === true) {
+      const delka = navratTextu.text.length;
+      requestAnimationFrame(() => {
+        poleRef.current?.focus();
+        poleRef.current?.setSelectionRange(delka, delka);
+      });
+    }
   }, [navratTextu]);
 
   useLayoutEffect(() => {
@@ -116,7 +132,9 @@ export default function Composer({
   }, []);
 
   const zbyva: number = spocitejZbyvajiciZnakyComposeru(text);
-  const muze: boolean = muzeOdeslatComposer(text, odesilaSe, soubory.length);
+  const muze: boolean = rezimUpravy
+    ? muzeOdeslatComposer(text, odesilaSe, 0) && Array.from(text.trim()).length >= 1
+    : muzeOdeslatComposer(text, odesilaSe, soubory.length);
 
   function vloz(nabidka: NabidkaZminky): void {
     const pole = poleRef.current;
@@ -176,11 +194,11 @@ export default function Composer({
 
   function naSubmit(udalost: FormEvent<HTMLFormElement>): void {
     udalost.preventDefault();
-    if (!muzeOdeslatComposer(text, odesilaSe, soubory.length)) return;
-    const odeslane: File[] = soubory;
+    if (!muze) return;
+    const odeslane: File[] = rezimUpravy ? [] : soubory;
     onOdeslat(text.trim(), odeslane);
     setText("");
-    setSoubory([]);
+    if (!rezimUpravy) setSoubory([]);
     setChybaSouboru(null);
   }
 
@@ -235,9 +253,10 @@ export default function Composer({
       {odkaz !== null && odkaz !== zavrenyNahled ? (
         <NahledPredOdeslanim key={odkaz} url={odkaz} onZavrit={() => setZavrenyNahled(odkaz)} />
       ) : null}
-      <TacekPriloh soubory={soubory} disabled={odesilaSe} onOdebrat={naOdebratSoubor} />
+      {nadPolem}
+      {rezimUpravy ? null : <TacekPriloh soubory={soubory} disabled={odesilaSe} onOdebrat={naOdebratSoubor} />}
       <div className="flex min-w-0 items-end gap-1 rounded-3xl border border-linka bg-povrch py-[1px] pl-1 pr-1.5 transition-colors has-[textarea:focus]:border-pole motion-reduce:transition-none min-[90rem]:gap-2 min-[90rem]:rounded-none min-[90rem]:border-0 min-[90rem]:bg-transparent min-[90rem]:p-0">
-        <TlacitkoPrilohy disabled={odesilaSe} onVyber={naVyberSouboru} />
+        {rezimUpravy ? <span aria-hidden="true" className="w-2 shrink-0" /> : <TlacitkoPrilohy disabled={odesilaSe} onVyber={naVyberSouboru} />}
         <textarea
           id={poleId}
           ref={poleRef}
@@ -252,7 +271,7 @@ export default function Composer({
           onKeyDown={naKlavesu}
           onPaste={(e) => {
             const vlozene = [...e.clipboardData.files];
-            if (vlozene.length === 0) return;
+            if (vlozene.length === 0 || rezimUpravy) return;
             e.preventDefault();
             naVyberSouboru(vlozene);
           }}
@@ -268,11 +287,11 @@ export default function Composer({
         <button
           type="submit"
           disabled={!muze}
-          title={odesilaSe ? "Odesílání probíhá…" : "Poslat zprávu"}
-          aria-label={odesilaSe ? "Odesílání probíhá…" : "Poslat zprávu"}
+          title={odesilaSe ? "Odesílání probíhá…" : rezimUpravy ? "Uložit úpravu" : "Poslat zprávu"}
+          aria-label={odesilaSe ? "Odesílání probíhá…" : rezimUpravy ? "Uložit úpravu" : "Poslat zprávu"}
           className="nahled-press relative my-[4px] inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-smrk text-povrch before:absolute before:-inset-1 before:content-[''] transition-opacity min-[90rem]:my-0 min-[90rem]:size-10 min-[90rem]:bg-akcent [touch-action:manipulation] disabled:cursor-not-allowed disabled:opacity-50"
         >
-          <Ikona nazev="arrow-up" className="size-4" />
+          <Ikona nazev={rezimUpravy ? "check" : "arrow-up"} className="size-4" />
           <span className="sr-only">{odesilaSe ? "Posílám…" : "Poslat"}</span>
         </button>
       </div>

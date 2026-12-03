@@ -1,6 +1,7 @@
 /**
  * Private 1:1 threads. The pair key is shared; a third account gets nothing.
  */
+import { doplnStavZprav } from "./zpravy-stav";
 import { asc, eq, inArray, sql } from "drizzle-orm";
 import { soukromeZpravy } from "../../drizzle/schema/soukrome_zpravy";
 import { users } from "../../drizzle/schema/users";
@@ -190,7 +191,8 @@ export async function nactiVlaknoSoukrome(
     .from(soukromeZpravy)
     .where(eq(soukromeZpravy.klic, klic))
     .orderBy(asc(soukromeZpravy.createdAt), asc(soukromeZpravy.id));
-  const viditelne = radky.filter((radek) => radek.smazanoAt === null);
+  // Deleted rows stay as tombstones; doplnStavZprav empties them and drops hidden ones.
+  const viditelne = radky;
   const profily = await nactiProfily(
     db,
     viditelne.map((radek) => radek.autorId ?? "").filter((id) => id.length > 0),
@@ -202,7 +204,7 @@ export async function nactiVlaknoSoukrome(
     const zprava = naApi(radek, autor, prilohy.get(radek.id) ?? []);
     if (zprava !== null) vysledek.push(zprava);
   }
-  return vysledek;
+  return await doplnStavZprav(db, "soukroma", vysledek, userId);
 }
 
 export { jeUcastnikSoukromeho };

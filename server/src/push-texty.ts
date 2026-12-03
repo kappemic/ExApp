@@ -1,0 +1,177 @@
+/**
+ * Pure push copy and timing. No DB, no env: push.ts does the sending.
+ * Texts avoid gendered verbs ("se přihlásil/a"), the app does not know gender.
+ */
+import { formatujTerminProDiscord, type ZmenaPoleVypravy } from "./discord";
+
+export interface PushTelo {
+  title: string;
+  body: string;
+  url: string;
+}
+
+const CASOVE_PASMO = "Europe/Prague";
+/** Reminders go out from this hour (Prague time) on the day before the trip. */
+export const HODINA_PRIPOMINKY = 17;
+
+export function nahledTextu(text: string): string {
+  const cisty = text.replace(/\s+/g, " ").trim();
+  if (cisty.length === 0) return "Poslal přílohu.";
+  if (cisty.length <= 140) return cisty;
+  return `${cisty.slice(0, 137)}…`;
+}
+
+function jmenoNeboClen(jmeno: string): string {
+  const ciste = jmeno.trim();
+  return ciste.length > 0 ? ciste : "Člen";
+}
+
+export function odkazNaVypravuVAplikaci(id: string): string {
+  return `/vypravy/${encodeURIComponent(id)}`;
+}
+
+export function odkazNaKonverzaci(klic: string): string {
+  return `/chat?konverzace=${encodeURIComponent(klic)}`;
+}
+
+/** Recipients without the author and without duplicates. */
+export function prijemciBezAutora(
+  ids: readonly (string | null)[],
+  autorId: string | null,
+): string[] {
+  const autor = autorId?.toLowerCase() ?? null;
+  const videne = new Set<string>();
+  const vysledek: string[] = [];
+  for (const id of ids) {
+    if (id === null) continue;
+    const klic = id.toLowerCase();
+    if (klic === autor || videne.has(klic)) continue;
+    videne.add(klic);
+    vysledek.push(id);
+  }
+  return vysledek;
+}
+
+function obsazenost(pocet: number, kapacita: number): string {
+  if (kapacita <= 0) return `${String(pocet)} přihlášených`;
+  return `${String(pocet)} z ${String(kapacita)} míst`;
+}
+
+export function teloPrihlaseni(vstup: {
+  akce: "prihlaseni" | "odhlaseni";
+  vypravaId: string;
+  nazev: string;
+  jmeno: string;
+  pocet: number;
+  kapacita: number;
+}): PushTelo {
+  const co = vstup.akce === "prihlaseni" ? "Přihláška" : "Odhlášení";
+  return {
+    title: vstup.nazev.trim(),
+    body: `${co}: ${jmenoNeboClen(vstup.jmeno)} · ${obsazenost(vstup.pocet, vstup.kapacita)}`,
+    url: odkazNaVypravuVAplikaci(vstup.vypravaId),
+  };
+}
+
+export function teloNoveVypravy(vstup: {
+  id: string;
+  nazev: string;
+  datum: string;
+  datumDo: string | null;
+  sraz: string;
+}): PushTelo {
+  const casti = [formatujTerminProDiscord(vstup.datum, vstup.datumDo)];
+  if (vstup.sraz.trim().length > 0) casti.push(`sraz ${vstup.sraz.trim()}`);
+  return {
+    title: `Nová výprava: ${vstup.nazev.trim()}`,
+    body: casti.join(" · "),
+    url: odkazNaVypravuVAplikaci(vstup.id),
+  };
+}
+
+export function teloZmenyVypravy(vstup: {
+  id: string;
+  nazev: string;
+  zmeny: readonly ZmenaPoleVypravy[];
+}): PushTelo {
+  const popis = vstup.zmeny.map((zmena) => `${zmena.pole}: ${zmena.nove}`).join(" · ");
+  return {
+    title: `Změna výpravy: ${vstup.nazev.trim()}`,
+    body: popis.length > 0 ? popis : "Podívej se na detail výpravy.",
+    url: odkazNaVypravuVAplikaci(vstup.id),
+  };
+}
+
+export function teloZruseniVypravy(vstup: {
+  nazev: string;
+  datum: string;
+  datumDo: string | null;
+}): PushTelo {
+  return {
+    title: "Výprava zrušena",
+    body: `${vstup.nazev.trim()} (${formatujTerminProDiscord(vstup.datum, vstup.datumDo)}) se nekoná.`,
+    url: "/vypravy",
+  };
+}
+
+export function teloPripominky(vstup: { id: string; nazev: string; sraz: string }): PushTelo {
+  const sraz = vstup.sraz.trim();
+  return {
+    title: `Zítra: ${vstup.nazev.trim()}`,
+    body: sraz.length > 0 ? `Sraz: ${sraz}` : "Zítra se vyráží.",
+    url: odkazNaVypravuVAplikaci(vstup.id),
+  };
+}
+
+export function teloZminky(vstup: {
+  kanal: "general" | "dulezite" | "expedice";
+  autorJmeno: string;
+  text: string;
+  vyprava?: { id: string; nazev: string };
+}): PushTelo {
+  const body = `${jmenoNeboClen(vstup.autorJmeno)}: ${nahledTextu(vstup.text)}`;
+  if (vstup.kanal === "expedice" && vstup.vyprava !== undefined) {
+    return {
+      title: vstup.vyprava.nazev.trim(),
+      body,
+      url: odkazNaKonverzaci(`expedice:${vstup.vyprava.id}`),
+    };
+  }
+  return {
+    title: vstup.kanal === "dulezite" ? "Důležité" : "General",
+    body,
+    url: odkazNaKonverzaci(vstup.kanal === "dulezite" ? "dulezite" : "general"),
+  };
+}
+
+function castiVPraze(ted: Date): { rok: number; mesic: number; den: number; hodina: number } {
+  const format = new Intl.DateTimeFormat("en-CA", {
+    timeZone: CASOVE_PASMO,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    hourCycle: "h23",
+  });
+  const mapa = new Map(format.formatToParts(ted).map((cast) => [cast.type, cast.value]));
+  return {
+    rok: Number(mapa.get("year")),
+    mesic: Number(mapa.get("month")),
+    den: Number(mapa.get("day")),
+    hodina: Number(mapa.get("hour")),
+  };
+}
+
+/** Evening of the day before, Prague time. */
+export function jeCasNaPripominku(ted: Date): boolean {
+  return castiVPraze(ted).hodina >= HODINA_PRIPOMINKY;
+}
+
+/** Tomorrow's date in Prague as YYYY-MM-DD. */
+export function zitrekVPraze(ted: Date): string {
+  const { rok, mesic, den } = castiVPraze(ted);
+  const zitra = new Date(Date.UTC(rok, mesic - 1, den + 1));
+  const m = String(zitra.getUTCMonth() + 1).padStart(2, "0");
+  const d = String(zitra.getUTCDate()).padStart(2, "0");
+  return `${String(zitra.getUTCFullYear())}-${m}-${d}`;
+}

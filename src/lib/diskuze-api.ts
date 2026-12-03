@@ -25,12 +25,16 @@ import {
   jePosliZpravuOdpoved,
   jeZpravyOdpoved,
   konverzaceReadPath,
+  skrytZpravuPath,
+  upravitZpravuPath,
   zpravaDetailPath,
   zpravyListUrl,
   zpravyPath,
   type ApiErrorCode,
   type ApiZprava,
   type DiskuzeMetaResponse,
+  type DruhZpravy,
+  type UpravitZpravuResponse,
   type KanalDiskuze,
   type KonverzaceListResponse,
   type OznacPrecteniResponse,
@@ -191,15 +195,21 @@ function chybyValidace(telo: unknown): DiskuzeVysledek<never> | null {
   return { ok: false, chyba: telo.error.message, kod: telo.error.code, chybyPoli };
 }
 
+/** Reply id goes as an extra field (JSON or multipart). */
+function sOdpovedi(odpovedNaId: string | undefined): { odpovedNaId?: string } {
+  return odpovedNaId !== undefined && odpovedNaId.length > 0 ? { odpovedNaId } : {};
+}
+
 /** Poslání zprávy (USER, rate-limit 10/min/ip hlídá server 429 MOC_POZADAVKU). */
 export async function posliZpravu(
   idVypravy: string,
   text: string,
   soubory?: readonly File[],
+  odpovedNaId?: string,
 ): Promise<DiskuzeVysledek<PosliZpravuResponse>> {
   const odeslano = await odesliZpravuNaCestu(
     zpravyPath(idVypravy),
-    { text: text.trim() },
+    { text: text.trim(), ...sOdpovedi(odpovedNaId) },
     soubory,
   );
   if (!jeOdpovedFetch(odeslano)) return { ok: false, chyba: odeslano.chyba };
@@ -320,10 +330,11 @@ export async function posliSoukromouZpravu(
   partnerId: string,
   text: string,
   soubory?: readonly File[],
+  odpovedNaId?: string,
 ): Promise<DiskuzeVysledek<PosliZpravuResponse>> {
   const odeslano = await odesliZpravuNaCestu(
     "/api/diskuze/soukrome",
-    { partnerId, text: text.trim() },
+    { partnerId, text: text.trim(), ...sOdpovedi(odpovedNaId) },
     soubory,
   );
   if (!jeOdpovedFetch(odeslano)) return { ok: false, chyba: odeslano.chyba };
@@ -370,10 +381,11 @@ export async function posliGlobalZpravu(
   channel: "dulezite" | "general",
   text: string,
   soubory?: readonly File[],
+  odpovedNaId?: string,
 ): Promise<DiskuzeVysledek<PosliGlobalZpravuResponse>> {
   const odeslano = await odesliZpravuNaCestu(
     GLOBALNI_ZPRAVY_PATH,
-    { channel, text: text.trim() },
+    { channel, text: text.trim(), ...sOdpovedi(odpovedNaId) },
     soubory,
   );
   if (!jeOdpovedFetch(odeslano)) return { ok: false, chyba: odeslano.chyba };
@@ -441,7 +453,7 @@ async function smazNaCeste(cesta: string): Promise<DiskuzeVysledek<SmazatZpravuR
   }
 }
 
-/** Smazání zprávy výpravy (autor do 10 minut, nebo admin). */
+/** Smazání zprávy výpravy u všech (pravidla v shared/mazani-zprav). */
 export async function smazZpravu(
   idVypravy: string,
   zpravaId: string,
@@ -456,7 +468,7 @@ export async function smazGlobalZpravu(
   return smazNaCeste(`${GLOBALNI_ZPRAVY_PATH}/${encodeURIComponent(zpravaId)}`);
 }
 
-/** Smazání soukromé zprávy. Účastník vlákna, autor do 10 minut nebo admin. */
+/** Smazání soukromé zprávy u všech (pravidla v shared/mazani-zprav). */
 export async function smazSoukromouZpravu(
   zpravaId: string,
 ): Promise<DiskuzeVysledek<SmazatZpravuResponse>> {
@@ -568,10 +580,11 @@ export async function posliSkupinaZpravu(
   id: string,
   text: string,
   soubory?: readonly File[],
+  odpovedNaId?: string,
 ): Promise<DiskuzeVysledek<PosliZpravuResponse>> {
   const odeslano = await odesliZpravuNaCestu(
     `/api/diskuze/skupiny/${encodeURIComponent(id)}/zpravy`,
-    { text: text.trim() },
+    { text: text.trim(), ...sOdpovedi(odpovedNaId) },
     soubory,
   );
   if (!jeOdpovedFetch(odeslano)) return { ok: false, chyba: odeslano.chyba };
@@ -580,4 +593,56 @@ export async function posliSkupinaZpravu(
     return { ok: true, data: telo };
   }
   return chybaZApiTela(telo);
+}
+
+/** Úprava textu vlastní zprávy (okno podle shared/mazani-zprav). */
+export async function upravZpravu(
+  druh: DruhZpravy,
+  id: string,
+  text: string,
+): Promise<DiskuzeVysledek<UpravitZpravuResponse>> {
+  const zaklad: string = apiBase();
+  if (zaklad.length === 0) return { ok: false, chyba: OFFLINE_ZAPIS };
+  try {
+    const odpoved: Response = await fetch(`${zaklad}${upravitZpravuPath(druh, id)}`, {
+      method: "PATCH",
+      credentials: "include",
+      headers: { Accept: "application/json", "Content-Type": "application/json" },
+      body: JSON.stringify({ text: text.trim() }),
+    });
+    const telo: unknown = await ctiJsonTelo(odpoved);
+    if (
+      odpoved.ok &&
+      typeof telo === "object" &&
+      telo !== null &&
+      (telo as Record<string, unknown>)["ok"] === true &&
+      typeof (telo as Record<string, unknown>)["text"] === "string" &&
+      typeof (telo as Record<string, unknown>)["upravenoAt"] === "string"
+    ) {
+      return { ok: true, data: telo as UpravitZpravuResponse };
+    }
+    const validace = chybyValidace(telo);
+    if (validace !== null) return validace;
+    return chybaZApiTela(telo);
+  } catch {
+    return { ok: false, chyba: OFFLINE_ZAPIS };
+  }
+}
+
+/** „Smazat u mě“: zpráva zmizí jen tomuhle účtu. */
+export async function skrytZpravu(druh: DruhZpravy, id: string): Promise<DiskuzeVysledek<{ ok: true }>> {
+  const zaklad: string = apiBase();
+  if (zaklad.length === 0) return { ok: false, chyba: OFFLINE_MAZANI };
+  try {
+    const odpoved: Response = await fetch(`${zaklad}${skrytZpravuPath(druh, id)}`, {
+      method: "POST",
+      credentials: "include",
+      headers: { Accept: "application/json" },
+    });
+    const telo: unknown = await ctiJsonTelo(odpoved);
+    if (odpoved.ok) return { ok: true, data: { ok: true } };
+    return chybaZApiTela(telo);
+  } catch {
+    return { ok: false, chyba: OFFLINE_MAZANI };
+  }
 }

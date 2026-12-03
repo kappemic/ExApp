@@ -65,6 +65,13 @@ import {
   stavDiscordWebhooku,
 } from "./discord";
 import { nactiDiscordNastaveni, oznamNaDiscord } from "./discord-nastaveni";
+import {
+  idPrihlasenych,
+  oznamNovouVypravu,
+  oznamPrihlaseniOrganizatorovi,
+  oznamZmenuVypravy,
+  oznamZruseniVypravy,
+} from "./push";
 import { jmenoProDiscord } from "./discord-routes";
 import { dnesniDatumYmd } from "./vyprava-termin";
 import {
@@ -140,6 +147,35 @@ export function apiExpediceSPoctem(
     ...zaklad,
     kapacita: { prihlaseno: pocet, celkem: radek.kapacitaCelkem },
   };
+}
+
+/** Sign-off push for the organiser. Reads the name after the response, never throws. */
+async function oznamOdhlaseni(
+  vyprava: ExpeditionRow,
+  ucastnikId: string,
+  pocet: number,
+): Promise<void> {
+  try {
+    const radky = await getDb()
+      .select({ jmeno: users.jmeno, prijmeni: users.prijmeni, email: users.email })
+      .from(users)
+      .where(eq(users.id, ucastnikId))
+      .limit(1);
+    const radek = radky[0];
+    const jmeno =
+      radek === undefined
+        ? ""
+        : `${radek.jmeno} ${radek.prijmeni}`.trim().replace(/\s+/g, " ") || radek.email;
+    await oznamPrihlaseniOrganizatorovi({
+      akce: "odhlaseni",
+      vyprava,
+      ucastnikId,
+      jmeno,
+      pocet,
+    });
+  } catch {
+    /* Best effort. */
+  }
 }
 
 /** Unknown participant id is an empty list, never a 500. */
@@ -518,6 +554,15 @@ export function registrujVypravy(app: Express): void {
             if (api === null) throw new Error("nevalidní řádek po insertu");
             const telo: VytvoritExpediciResponse = { expedice: api };
             res.status(201).json(telo);
+            // Push na zařízení nezávisí na přepínači Discordu.
+            void oznamNovouVypravu({
+              id,
+              nazev: vstup.nazev,
+              datum: vstup.datum,
+              datumDo: vstup.datumDo,
+              sraz: vstup.sraz,
+              autorId: ucetId,
+            });
             // Discord až PO odpovědi — fail-open, mrtvý Discord nikdy
             // neshodí 201 (viz oznamNaDiscord).
             if (vstup.oznamitNaDiscordu) {
@@ -719,10 +764,23 @@ export function registrujVypravy(app: Express): void {
             vypravaProPorovnani(stavajici),
             vypravaProPorovnani(radek),
           );
+          const maSmyslHlasit = maSmyslHlasitVypravu(
+            vypravaProPorovnani(radek),
+            dnesniDatumYmd(),
+          );
+          if (zmenyProDiscord.length > 0 && maSmyslHlasit) {
+            // Přihlášení se o změně dozví vždy, přepínač platí jen pro Discord.
+            void oznamZmenuVypravy({
+              id,
+              nazev: api.nazev,
+              zmeny: zmenyProDiscord,
+              autorId: (req as AutentizovanyRequest).uzivatel.id,
+            });
+          }
           if (
             vstup.oznamitNaDiscordu !== false &&
             zmenyProDiscord.length > 0 &&
-            maSmyslHlasitVypravu(vypravaProPorovnani(radek), dnesniDatumYmd())
+            maSmyslHlasit
           ) {
             void oznamNaDiscord(
               db,
@@ -752,6 +810,8 @@ export function registrujVypravy(app: Express): void {
         }
         try {
           const db = getDb();
+          // Účastníci zmizí kaskádou s výpravou, push je potřebuje předem.
+          const prihlaseni = await idPrihlasenych(id).catch(() => []);
           await smazUlozisteVypravy(db, id);
           await smazSnimkyVypravy(db, id);
           const smazane = await db
@@ -769,6 +829,13 @@ export function registrujVypravy(app: Express): void {
           const zrusena = vypravaProPorovnani(smazana);
           if (maSmyslHlasitVypravu(zrusena, dnesniDatumYmd())) {
             void oznamNaDiscord(db, "zrusenaVyprava", sestavEmbedZrusenaVyprava(zrusena));
+            void oznamZruseniVypravy({
+              nazev: zrusena.nazev,
+              datum: zrusena.datum,
+              datumDo: zrusena.datumDo,
+              prijemci: prihlaseni,
+              autorId: (req as AutentizovanyRequest).uzivatel.id,
+            });
           }
         } catch {
           vnitrniChyba(res);
@@ -917,6 +984,13 @@ export function registrujVypravy(app: Express): void {
               expedice: api,
             };
             res.status(201).json(telo);
+            void oznamPrihlaseniOrganizatorovi({
+              akce: "prihlaseni",
+              vyprava: radek,
+              ucastnikId: uzivatel.id,
+              jmeno: celeJmeno,
+              pocet: novyPocet,
+            });
           } catch {
             vnitrniChyba(res);
           }
@@ -990,6 +1064,9 @@ export function registrujVypravy(app: Express): void {
             }
             const telo: OdhlasitResponse = { ok: true, expedice: api };
             res.json(telo);
+            if (vlastni !== undefined) {
+              void oznamOdhlaseni(radek, uzivatel.id, novyPocet);
+            }
           } catch {
             vnitrniChyba(res);
           }

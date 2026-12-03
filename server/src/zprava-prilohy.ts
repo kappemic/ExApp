@@ -106,7 +106,7 @@ export interface NahranaPriloha {
 export interface NacteneTeloZpravy {
   text: string;
   soubory: PripravenaPriloha[];
-  pole: { channel: string; partnerId: string };
+  pole: { channel: string; partnerId: string; odpovedNaId: string };
 }
 
 export type VysledekTelaZpravy =
@@ -259,7 +259,7 @@ export function rozdelPrilohyMultipart(
   telo: Buffer,
   contentType: string,
 ):
-  | { ok: true; text: string; soubory: PripravenaPriloha[]; pole: { channel: string; partnerId: string } }
+  | { ok: true; text: string; soubory: PripravenaPriloha[]; pole: { channel: string; partnerId: string; odpovedNaId: string } }
   | { ok: false; duvod: DuvodPrilohy } {
   if (telo.length > PRILOHY_TELO_MAX_BAJTU) return { ok: false, duvod: "velikost" };
   const hranice = hraniceZHlavicky(contentType);
@@ -268,6 +268,7 @@ export function rozdelPrilohyMultipart(
   let text = "";
   let channel = "";
   let partnerId = "";
+  let odpovedNaId = "";
   const soubory: PripravenaPriloha[] = [];
   let pozice = telo.indexOf(znacka);
   if (pozice < 0) return { ok: false, duvod: "chybi" };
@@ -290,6 +291,7 @@ export function rozdelPrilohyMultipart(
       if (jmeno === "text") text = data.toString("utf8");
       else if (jmeno === "channel") channel = data.toString("utf8");
       else if (jmeno === "partnerId") partnerId = data.toString("utf8");
+      else if (jmeno === "odpovedNaId") odpovedNaId = data.toString("utf8");
       else if (jmeno === "soubor") {
         if (soubory.length >= VALIDACE.prilohyMaxPocet) return { ok: false, duvod: "pocet" };
         if (data.length === 0) return { ok: false, duvod: "chybi" };
@@ -308,7 +310,12 @@ export function rozdelPrilohyMultipart(
     }
     pozice = dalsi;
   }
-  return { ok: true, text, soubory, pole: { channel: channel.trim(), partnerId: partnerId.trim() } };
+  return {
+    ok: true,
+    text,
+    soubory,
+    pole: { channel: channel.trim(), partnerId: partnerId.trim(), odpovedNaId: odpovedNaId.trim() },
+  };
 }
 
 /** Same raw-body cap as photo upload. Stops reading once `maxBajtu` is passed. */

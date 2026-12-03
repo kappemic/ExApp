@@ -4,6 +4,7 @@
  * so a new message lights the badge without opening /chat.
  */
 
+import { poslouchejZmeny } from "../lib/zive-udalosti";
 import {
   createContext,
   useCallback,
@@ -278,6 +279,13 @@ export function KonverzacePrehledProvider({
     };
     nacti();
     const timer: number = window.setInterval(nacti, VYCHOZI_UNREAD_POLLING_MS);
+    // Live event: refresh previews and unread counts right away (debounced,
+    // a burst of messages costs one request). The interval stays as backup.
+    let odklad: number | undefined;
+    const odhlasZive = poslouchejZmeny(() => {
+      window.clearTimeout(odklad);
+      odklad = window.setTimeout(nacti, 250);
+    });
     const naViditelnost = (): void => {
       if (!document.hidden) nacti();
     };
@@ -297,6 +305,8 @@ export function KonverzacePrehledProvider({
     return () => {
       zruseno = true;
       window.clearInterval(timer);
+      window.clearTimeout(odklad);
+      odhlasZive();
       document.removeEventListener("visibilitychange", naViditelnost);
       window.removeEventListener("focus", nacti);
       window.removeEventListener(KONVERZACE_PRECTENO_EVENT, naPrecteno);

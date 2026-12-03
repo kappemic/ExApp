@@ -16,6 +16,14 @@ export interface PushOdberRequest {
   auth: string;
 }
 
+/**
+ * DELETE body. With `endpoint` only this browser stops receiving;
+ * without it (older clients) every device of the account is removed.
+ */
+export interface PushOdhlaseniRequest {
+  endpoint?: string;
+}
+
 export interface PushOdberResponse {
   ok: true;
 }

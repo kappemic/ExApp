@@ -73,7 +73,17 @@ export function registrujPush(app: Express): void {
       void (async (): Promise<void> => {
         const userId = (req as AutentizovanyRequest).uzivatel.id;
         try {
-          await getDb().delete(pushOdbery).where(and(eq(pushOdbery.userId, userId)));
+          const telo: unknown = req.body;
+          const endpoint =
+            typeof telo === "object" && telo !== null
+              ? (telo as Record<string, unknown>)["endpoint"]
+              : undefined;
+          // Vypnutí na jednom zařízení nesmí vypnout oznámení na ostatních.
+          const podminka =
+            typeof endpoint === "string" && endpoint.trim().length > 0
+              ? and(eq(pushOdbery.userId, userId), eq(pushOdbery.endpoint, endpoint.trim()))
+              : eq(pushOdbery.userId, userId);
+          await getDb().delete(pushOdbery).where(podminka);
           res.json({ ok: true });
         } catch {
           vnitrniChyba(res);
