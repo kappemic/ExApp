@@ -22,6 +22,13 @@ import {
   jePlatnyDiscordWebhookUrl,
   posliDiscordEmbed,
   sestavEmbedNovaVyprava,
+  formatujTerminProDiscord,
+  maSmyslHlasitVypravu,
+  odkazNaVypravu,
+  rozdilVypravyProDiscord,
+  sestavEmbedZmenaVypravy,
+  sestavEmbedZrusenaVyprava,
+  vyberVerejnouAdresu,
   type DiscordEmbed,
   type NovaVypravaProDiscord,
 } from "../server/src/discord";
@@ -78,7 +85,7 @@ describe("sestavEmbedNovaVyprava (čistý tvar embedu)", () => {
   it("fields nesou datum + sraz + odkaz", () => {
     const embed = sestavEmbedNovaVyprava(UKAZKOVA_VYPRAVA);
     const podleJmena = new Map(embed.fields.map((pole) => [pole.name, pole.value]));
-    expect(podleJmena.get("Datum")).toBe("2026-10-18");
+    expect(podleJmena.get("Datum")).toBe("18. 10. 2026");
     expect(podleJmena.get("Sraz")).toBe("Praha, Hlavní nádraží 7:30");
     expect(podleJmena.get("Odkaz")).toBe(
       "https://exapp.example.cz/vypravy/sumava-modrava",
@@ -104,7 +111,7 @@ describe("sestavEmbedNovaVyprava (čistý tvar embedu)", () => {
     expect(embed.title).toContain("Brdy");
     expect(embed.title).not.toContain("  Brdy  ");
     const podleJmena = new Map(embed.fields.map((pole) => [pole.name, pole.value]));
-    expect(podleJmena.get("Datum")).toBe("2026-10-19");
+    expect(podleJmena.get("Datum")).toBe("19. 10. 2026");
     expect(podleJmena.get("Sraz")).toBe("Zličín 8:00");
   });
 });
@@ -298,5 +305,81 @@ describe("server-only tajemství (nikdy do bundlu)", () => {
     const zakazanyKlic = ["VITE", "_DISCORD"].join("");
     expect(obsah).not.toContain(zakazanyKlic);
     expect(obsah).not.toContain("VITE_");
+  });
+});
+
+describe("termín a odkaz v embedu", () => {
+  it("jednodenní i vícedenní termín česky", () => {
+    expect(formatujTerminProDiscord("2026-10-18")).toBe("18. 10. 2026");
+    expect(formatujTerminProDiscord("2026-10-18", "2026-10-18")).toBe("18. 10. 2026");
+    expect(formatujTerminProDiscord("2026-10-18", "2026-10-20")).toBe(
+      "18. 10. 2026 – 20. 10. 2026",
+    );
+  });
+
+  it("nová vícedenní výprava nese rozsah v poli Datum", () => {
+    const embed = sestavEmbedNovaVyprava({ ...UKAZKOVA_VYPRAVA, datumDo: "2026-10-19" });
+    const datum = embed.fields.find((pole) => pole.name === "Datum");
+    expect(datum?.value).toBe("18. 10. 2026 – 19. 10. 2026");
+  });
+
+  it("veřejná adresa: https z CLIENT_URL mimo localhost, jinak Railway", () => {
+    expect(
+      vyberVerejnouAdresu({ clientUrl: "http://localhost:5173, https://klub.example.cz/" }),
+    ).toBe("https://klub.example.cz");
+    expect(
+      vyberVerejnouAdresu({ clientUrl: "http://localhost:5173", railwayPublicDomain: "exapp.up.railway.app" }),
+    ).toBe("https://exapp.up.railway.app");
+    expect(vyberVerejnouAdresu({ clientUrl: "http://localhost:5173" })).toBeNull();
+    expect(vyberVerejnouAdresu({})).toBeNull();
+  });
+
+  it("odkaz na výpravu jen s veřejnou adresou", () => {
+    expect(odkazNaVypravu("sumava-ab12", "https://klub.example.cz")).toBe(
+      "https://klub.example.cz/vypravy/sumava-ab12",
+    );
+    expect(odkazNaVypravu("sumava-ab12", null)).toBeUndefined();
+  });
+});
+
+describe("změna a zrušení výpravy", () => {
+  const PRED = { nazev: "Brdy", datum: "2026-10-18", datumDo: null, sraz: "Zličín 8:00" };
+
+  it("hlásí jen název, termín a sraz", () => {
+    expect(rozdilVypravyProDiscord(PRED, { ...PRED })).toEqual([]);
+    const zmeny = rozdilVypravyProDiscord(PRED, {
+      ...PRED,
+      datum: "2026-10-19",
+      sraz: "Zličín 9:00",
+    });
+    expect(zmeny.map((zmena) => zmena.pole)).toEqual(["Datum", "Sraz"]);
+    expect(zmeny[0]).toEqual({ pole: "Datum", puvodne: "18. 10. 2026", nove: "19. 10. 2026" });
+  });
+
+  it("embed změny má pole za každou změnu a odkaz", () => {
+    const embed = sestavEmbedZmenaVypravy({
+      nazev: "Brdy",
+      zmeny: [{ pole: "Sraz", puvodne: "Zličín 8:00", nove: "Zličín 9:00" }],
+      odkaz: "https://klub.example.cz/vypravy/brdy",
+    });
+    expect(embed.title).toBe("Změna výpravy: Brdy");
+    expect(embed.color).toBe(0xf59e0b);
+    expect(embed.fields.map((pole) => pole.name)).toEqual(["Sraz", "Odkaz"]);
+    expect(embed.fields[0]?.value).toContain("Zličín 9:00");
+  });
+
+  it("embed zrušení nese název a termín", () => {
+    const embed = sestavEmbedZrusenaVyprava({ nazev: "Brdy", datum: "2026-10-18" });
+    expect(embed.title).toBe("Zrušená výprava: Brdy");
+    expect(embed.color).toBe(0xef4444);
+    expect(embed.fields[0]?.value).toBe("18. 10. 2026");
+  });
+
+  it("proběhlou nebo minulou výpravu nehlásí", () => {
+    const dnes = "2026-10-18";
+    expect(maSmyslHlasitVypravu({ stav: "volno", datum: "2026-10-18", datumDo: null }, dnes)).toBe(true);
+    expect(maSmyslHlasitVypravu({ stav: "volno", datum: "2026-10-16", datumDo: "2026-10-18" }, dnes)).toBe(true);
+    expect(maSmyslHlasitVypravu({ stav: "volno", datum: "2026-10-17", datumDo: null }, dnes)).toBe(false);
+    expect(maSmyslHlasitVypravu({ stav: "proběhlá", datum: "2026-10-20", datumDo: null }, dnes)).toBe(false);
   });
 });

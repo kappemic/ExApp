@@ -55,11 +55,18 @@ import {
 import {
   DISCORD_BARVA_NOVA_VYPRAVA,
   ctiDiscordWebhookUrl,
+  ctiVerejnouAdresuAplikace,
   jePlatnyDiscordWebhookUrl,
+  maSmyslHlasitVypravu,
+  odkazNaVypravu,
   posliDiscordEmbed,
+  rozdilVypravyProDiscord,
   sestavEmbedNovaVyprava,
+  sestavEmbedZmenaVypravy,
+  sestavEmbedZrusenaVyprava,
   type DiscordEmbed,
 } from "./discord";
+import { dnesniDatumYmd } from "./vyprava-termin";
 import {
   getDb,
   type Db,
@@ -432,9 +439,22 @@ export function registrujVypravy(app: Express): void {
   /* zprávy ani jiný secret.                                               */
   /* ------------------------------------------------------------------ */
 
+  /** Řádek `expeditions` → tvar pro porovnání a hlášení na Discord. */
+  function vypravaProPorovnani(
+    radek: ExpeditionRow,
+  ): { nazev: string; datum: string; datumDo: string | null; sraz: string; stav: string } {
+    return {
+      nazev: radek.nazev,
+      datum: typeof radek.datum === "string" ? radek.datum.slice(0, 10) : "",
+      datumDo: typeof radek.datumDo === "string" ? radek.datumDo.slice(0, 10) : null,
+      sraz: radek.sraz,
+      stav: radek.stav,
+    };
+  }
+
   function upozorniDiscordBezBlokovani(
     embed: DiscordEmbed,
-    zdroj: "nova-vyprava" | "oznameni",
+    zdroj: "nova-vyprava" | "zmena-vypravy" | "zrusena-vyprava" | "oznameni",
   ): void {
     const webhook = ctiDiscordWebhookUrl();
     if (webhook.length === 0) {
@@ -534,8 +554,10 @@ export function registrujVypravy(app: Express): void {
               sestavEmbedNovaVyprava({
                 nazev: vstup.nazev,
                 datum: vstup.datum,
+                datumDo: vstup.datumDo,
                 sraz: vstup.sraz,
                 popis: vstup.popis,
+                odkaz: odkazNaVypravu(id, ctiVerejnouAdresuAplikace()),
               }),
               "nova-vyprava",
             );
@@ -717,6 +739,24 @@ export function registrujVypravy(app: Express): void {
           }
           const telo: UpravitExpediciResponse = { expedice: api };
           res.json(telo);
+          // Změna názvu, termínu nebo srazu jde na Discord až po odpovědi.
+          const zmenyProDiscord = rozdilVypravyProDiscord(
+            vypravaProPorovnani(stavajici),
+            vypravaProPorovnani(radek),
+          );
+          if (
+            zmenyProDiscord.length > 0 &&
+            maSmyslHlasitVypravu(vypravaProPorovnani(radek), dnesniDatumYmd())
+          ) {
+            upozorniDiscordBezBlokovani(
+              sestavEmbedZmenaVypravy({
+                nazev: api.nazev,
+                zmeny: zmenyProDiscord,
+                odkaz: odkazNaVypravu(id, ctiVerejnouAdresuAplikace()),
+              }),
+              "zmena-vypravy",
+            );
+          }
         } catch {
           vnitrniChyba(res);
         }
@@ -740,13 +780,22 @@ export function registrujVypravy(app: Express): void {
           const smazane = await db
             .delete(expeditions)
             .where(eq(expeditions.id, id))
-            .returning({ id: expeditions.id });
-          if (smazane.length === 0) {
+            .returning();
+          const smazana = smazane[0];
+          if (smazana === undefined) {
             posliChybu(res, "NENALEZENO", "Výprava nenalezena.");
             return;
           }
           const telo: SmazatExpediciResponse = { ok: true };
           res.json(telo);
+          // Smazání výpravy, která ještě neproběhla, je pro členy zrušení.
+          const zrusena = vypravaProPorovnani(smazana);
+          if (maSmyslHlasitVypravu(zrusena, dnesniDatumYmd())) {
+            upozorniDiscordBezBlokovani(
+              sestavEmbedZrusenaVyprava(zrusena),
+              "zrusena-vyprava",
+            );
+          }
         } catch {
           vnitrniChyba(res);
         }

@@ -15,7 +15,14 @@ Discord **nebylo ověřeno** — vědomě odloženo, neblokuje diskuzi ani guard
    `npm run smoke:faze5-discord` — očekáváno 6 PASS (včetně `POST
    /api/oznameni` → 201 a `POST /api/expeditions` → 201 s doručením).
 5. V Discord kanálu zkontrolovat embed (titulek „Nová výprava: …", pole
-   Datum/Sraz/Odkaz, barva `0x22c55e`).
+   Datum/Sraz/Odkaz, barva `0x22c55e`). Odkaz vede na `/vypravy/<id>`, jen
+   když server zná veřejnou adresu (https v `CLIENT_URL` nebo
+   `RAILWAY_PUBLIC_DOMAIN`), lokálně je tam pomlčka.
+5b. Změnit testovací výpravě datum nebo sraz (`PATCH`) → oranžový embed
+   „Změna výpravy: …" s polem za každou změnu. Smazat ji (`DELETE`) →
+   červený embed „Zrušená výprava: …". Proběhlé a minulé výpravy se nehlásí.
+5c. Na Railway přidat proměnnou `DISCORD_WEBHOOK_URL` (ostrý kanál) a
+   redeploy; ověřit jednou novou výpravou.
 6. Úklid: smazat testovací výpravu (`DELETE`, admin) i webhook v Discordu;
    URL z `.env.local` po testu smazat nebo přepsat.
 7. Tento soubor po zeleném E2E smazat (nebo převést na jeden řádek v HANDOFF).
