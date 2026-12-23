@@ -25,6 +25,20 @@ export function normalizujVapidSubject(hodnota: string): string {
   return cista.includes("@") ? `mailto:${cista}` : `https://${cista}`;
 }
 
+/**
+ * Contact signed into every push. The public https address of the app goes
+ * first: Apple accepts it, while a contact with localhost, ".local" or a
+ * doubled "mailto:" ends as 403 BadJwtToken (checked against web.push.apple.com).
+ * VAPID_SUBJECT is used only when the app has no public address.
+ */
+export function vyberVapidSubject(verejnaAdresa: string | null, zEnv: string): string {
+  if (verejnaAdresa !== null && URL.canParse(verejnaAdresa)) {
+    const { protocol, hostname, origin } = new URL(verejnaAdresa);
+    if (protocol === "https:" && hostname.includes(".") && !hostname.endsWith(".local")) return origin;
+  }
+  return normalizujVapidSubject(zEnv);
+}
+
 /** Reason from the push service, e.g. Apple's {"reason":"BadJwtToken"}. A plain code only, never free text. */
 export function duvodOdmitnuti(telo: unknown): string | null {
   if (typeof telo !== "string") return null;

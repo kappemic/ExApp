@@ -3,6 +3,7 @@
  * every exported function swallows its errors, callers fire it after the response.
  * VAPID keys are read only through prostredi.ts. Copy lives in push-texty.ts.
  */
+import { createECDH } from "node:crypto";
 import { createRequire } from "node:module";
 import { and, eq, inArray, isNotNull, ne, sql } from "drizzle-orm";
 import type { PushSubscription, RequestOptions, SendResult } from "web-push";
@@ -13,13 +14,12 @@ import { users } from "../../drizzle/schema/users";
 import { vypravyPripominky } from "../../drizzle/schema/vypravy_pripominky";
 import { idPrijemcu, rozparsujZminky, type ClenProZminku } from "../../src/shared/zminky";
 import { getDb } from "./db";
-import type { ZmenaPoleVypravy } from "./discord";
+import { ctiVerejnouAdresuAplikace, type ZmenaPoleVypravy } from "./discord";
 import { ctiEnv } from "./prostredi";
 import {
   duvodOdmitnuti,
   jeCasNaPripominku,
   nahledTextu,
-  normalizujVapidSubject,
   odkazNaKonverzaci,
   prijemciBezAutora,
   teloNoveVypravy,
@@ -28,6 +28,7 @@ import {
   teloZmenyVypravy,
   teloZminky,
   teloZruseniVypravy,
+  vyberVapidSubject,
   zitrekVPraze,
   type PushTelo,
 } from "./push-texty";
@@ -54,9 +55,20 @@ interface Vapid {
 function ctiVapid(): Vapid | null {
   const publicKey = ctiEnv("VAPID_PUBLIC_KEY")?.trim() ?? "";
   const privateKey = ctiEnv("VAPID_PRIVATE_KEY")?.trim() ?? "";
-  const subject = normalizujVapidSubject(ctiEnv("VAPID_SUBJECT") ?? "");
+  const subject = vyberVapidSubject(ctiVerejnouAdresuAplikace(), ctiEnv("VAPID_SUBJECT") ?? "");
   if (publicKey.length === 0 || privateKey.length === 0 || subject.length === 0) return null;
   return { publicKey, privateKey, subject };
+}
+
+/** False when the two VAPID variables come from different pairs: every push service then refuses the signature. */
+export function sediParKlicu(publicKey: string, privateKey: string): boolean {
+  try {
+    const par = createECDH("prime256v1");
+    par.setPrivateKey(Buffer.from(privateKey, "base64url"));
+    return par.getPublicKey().equals(Buffer.from(publicKey, "base64url"));
+  } catch {
+    return false;
+  }
 }
 
 export function verejnyKlicPush(): string | null {
@@ -149,7 +161,7 @@ export async function posliZkousku(
     return { ok: true };
   } catch (chyba: unknown) {
     const kod = kodOdpovedi(chyba);
-    const duvod = duvodChyby(chyba);
+    const duvod = sediParKlicu(vapid.publicKey, vapid.privateKey) ? duvodChyby(chyba) : "VapidKliceNesedi";
     console.warn(
       JSON.stringify({
         event: "push_neodeslan",

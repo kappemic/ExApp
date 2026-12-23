@@ -1,5 +1,7 @@
+import { createECDH } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { duvodOdmitnuti, normalizujVapidSubject } from "../server/src/push-texty";
+import { sediParKlicu } from "../server/src/push";
+import { duvodOdmitnuti, normalizujVapidSubject, vyberVapidSubject } from "../server/src/push-texty";
 import { jeIosZarizeni, maStejnyKlic } from "../src/lib/push-odber";
 
 describe("normalizujVapidSubject", () => {
@@ -20,6 +22,24 @@ describe("Apple", () => {
     for (const zapis of ["mailto: klub@example.cz", "mailto:<klub@example.cz>", '"mailto:klub@example.cz"', "<klub@example.cz>"]) {
       expect(normalizujVapidSubject(zapis)).toBe("mailto:klub@example.cz");
     }
+  });
+
+  it("podepisuje veřejnou adresou aplikace, kontakt z env je jen záloha", () => {
+    expect(vyberVapidSubject("https://exapp.example.cz/", "mailto:a@localhost")).toBe("https://exapp.example.cz");
+    for (const adresa of [null, "http://localhost:5173", "https://localhost", "https://exapp.local"]) {
+      expect(vyberVapidSubject(adresa, "klub@example.cz")).toBe("mailto:klub@example.cz");
+    }
+  });
+
+  it("pozná klíče z různých párů", () => {
+    const par = (): { v: string; s: string } => {
+      const e = createECDH("prime256v1");
+      e.generateKeys();
+      return { v: e.getPublicKey("base64url"), s: e.getPrivateKey("base64url") };
+    };
+    const a = par();
+    expect(sediParKlicu(a.v, a.s)).toBe(true);
+    expect(sediParKlicu(a.v, par().s)).toBe(false);
   });
 
   it("vytáhne jen kód důvodu", () => {
