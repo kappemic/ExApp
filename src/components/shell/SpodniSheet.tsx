@@ -99,7 +99,7 @@ function useStazeni(
   function nastav(posun: number): void {
     const panel = panelRef.current;
     if (panel === null) return;
-    // Nahoru jen pružně, panel výš nepatří.
+    // Nahoru jen pružně, panel výš nepatří. Místo pod ním zakryje `after:` panelu.
     const y = posun > 0 ? posun : -Math.sqrt(-posun) * 1.5;
     panel.style.transition = "none";
     panel.style.transform = `translateY(${y}px)`;
@@ -235,7 +235,7 @@ export default function SpodniSheet({
         aria-labelledby={titulekId}
         tabIndex={-1}
         style={{ "--sirka-panelu": `${sirka}px`, outline: "none" } as CSSProperties}
-        className="exapp-sheet relative z-10 flex max-h-[88dvh] w-full flex-col bg-povrch px-5 pb-[calc(1.75rem+env(safe-area-inset-bottom,0px))] pt-2 text-inkoust shadow-panel max-[90rem]:max-w-lg max-md:rounded-t-[24px] md:max-[90rem]:max-w-[34rem] md:max-[90rem]:rounded-[20px] md:max-[90rem]:pb-5 md:max-[90rem]:pt-5 md:max-[90rem]:shadow-modal min-[90rem]:max-h-[min(85dvh,760px)] min-[90rem]:w-full min-[90rem]:max-w-(--sirka-panelu) min-[90rem]:rounded-[20px] min-[90rem]:border min-[90rem]:border-linka min-[90rem]:overflow-hidden min-[90rem]:px-[22px] min-[90rem]:pb-0 min-[90rem]:pt-0 min-[90rem]:shadow-modal"
+        className="exapp-sheet relative z-10 flex max-h-[88dvh] w-full flex-col bg-povrch px-5 pb-[calc(1.75rem+env(safe-area-inset-bottom,0px))] pt-2 text-inkoust shadow-panel max-[90rem]:max-w-lg max-md:rounded-t-[24px] max-md:after:pointer-events-none max-md:after:absolute max-md:after:inset-x-0 max-md:after:top-[calc(100%-1px)] max-md:after:h-20 max-md:after:bg-povrch max-md:after:content-[''] md:max-[90rem]:max-w-[34rem] md:max-[90rem]:rounded-[20px] md:max-[90rem]:pb-5 md:max-[90rem]:pt-5 md:max-[90rem]:shadow-modal min-[90rem]:max-h-[min(85dvh,760px)] min-[90rem]:w-full min-[90rem]:max-w-(--sirka-panelu) min-[90rem]:rounded-[20px] min-[90rem]:border min-[90rem]:border-linka min-[90rem]:overflow-hidden min-[90rem]:px-[22px] min-[90rem]:pb-0 min-[90rem]:pt-0 min-[90rem]:shadow-modal"
       >
         <div {...stazeni} className="-mx-5 shrink-0 select-none px-5 max-md:touch-none min-[90rem]:mx-0 min-[90rem]:select-text min-[90rem]:px-0">
         <button
