@@ -24,6 +24,20 @@ function jeSchvalovatel(user: { isAdmin?: boolean; isSuperadmin?: boolean; funkc
 /** Delší píseň by se ve dvou sloupcích nevešla na obrazovku a při posouvání by se musela vracet nahoru. */
 const RADKU_DO_DVOU_SLOUPCU = 30;
 
+/** Telefonní tlačítko další náhodné písně. Na počítači je v hlavičce. */
+function DalsiNahodna({ onClick, className }: { onClick: () => void; className: string }): JSX.Element {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`nahled-press inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl border border-linka bg-povrch px-4 text-[14px] font-semibold text-inkoust focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-smrk min-[90rem]:hidden ${className}`}
+    >
+      <Ikona nazev="shuffle" className="size-[18px]" />
+      Další náhodná píseň
+    </button>
+  );
+}
+
 export default function ZpevnikPisenPage(): JSX.Element {
   const { id } = useParams();
   const [nastaveni, setNastaveni] = useState<NastaveniCteni>(() => ctiNastaveni(localStorage));
@@ -154,6 +168,9 @@ export default function ZpevnikPisenPage(): JSX.Element {
             )}
           </div>
 
+          {/* Telefon: další náhodná je nahoře i pod písní, ať se kvůli ní nemusí posouvat. */}
+          {muzeDalsiNahodnou && <DalsiNahodna onClick={dalsiNahodna} className="mt-4" />}
+
           {/* Telefon: tónina a zobrazení hned pod nadpisem. */}
           <div className="mt-4 flex items-center justify-between gap-2 min-[90rem]:hidden">
             {transpozice(posun === 0 ? (tonina ?? "") : `${tonina ?? ""} ${posunPopis}`) ?? <span />}
@@ -218,16 +235,7 @@ export default function ZpevnikPisenPage(): JSX.Element {
             </aside>
           </div>
 
-          {muzeDalsiNahodnou && (
-            <button
-              type="button"
-              onClick={dalsiNahodna}
-              className="nahled-press mt-6 inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl border border-linka bg-povrch px-4 text-[14px] font-semibold text-inkoust focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-smrk min-[90rem]:hidden"
-            >
-              <Ikona nazev="shuffle" className="size-[18px]" />
-              Další náhodná píseň
-            </button>
-          )}
+          {muzeDalsiNahodnou && <DalsiNahodna onClick={dalsiNahodna} className="mt-6" />}
         </>
       )}
 
