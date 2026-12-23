@@ -10,6 +10,7 @@ import {
   type RozsahStahovaniFotek,
 } from "../lib/fotky-stahovani";
 import {
+  jeAndroid,
   jeDotykoveZarizeni,
   lzeSdiletSoubory,
   maStahnoutDoGalerie,
@@ -17,6 +18,7 @@ import {
   stahniFotkyDoGalerie,
   stahniFotkyDoSlozky,
   stahniFotkyJakoZip,
+  stahniFotkyPostupne,
   stahniFotkuZeUrl,
   vyberSlozkuKUlozeni,
 } from "../lib/stahni-fotku";
@@ -46,7 +48,8 @@ export interface UseFotkyStahovaniVysledek {
 
 /**
  * Shared download-mode state for album photo grids (mirrors delete-mode UX).
- * On a phone, several photos open the system sheet and can land in the gallery.
+ * On an iPhone, photos open the system sheet and can land in the gallery.
+ * On Android each photo downloads as its own file, which the gallery picks up.
  * Elsewhere they pack into one browser ZIP, or a folder the user picks.
  */
 export function useFotkyStahovani(
@@ -136,13 +139,14 @@ export function useFotkyStahovani(
       if (ids.length === 0) return;
 
       const { polozky, nazevZip } = pripravStahovani(ids);
+      const android = jeAndroid(navigator);
       const doGalerie = maStahnoutDoGalerie(
-        jeDotykoveZarizeni(),
+        jeDotykoveZarizeni() && !android,
         lzeSdiletSoubory(navigator),
         polozky.length,
       );
       const jedina = polozky.length === 1 ? polozky[0] : undefined;
-      if (!doGalerie && jedina !== undefined) {
+      if (!doGalerie && !android && jedina !== undefined) {
         // One photo is saved as a file. Without `canShare` a computer does not open its share sheet.
         setStahovatChyba(null);
         setStahujeSe(true);
@@ -155,7 +159,7 @@ export function useFotkyStahovani(
         return;
       }
 
-      const slozka = doGalerie ? null : await vyberSlozkuKUlozeni();
+      const slozka = doGalerie || android ? null : await vyberSlozkuKUlozeni();
       if (slozka === "zruseno") return;
 
       setStahovatChyba(null);
@@ -192,6 +196,16 @@ export function useFotkyStahovani(
           uspech > 0 ? `Staženo ${uspech} z ${polozky.length}. ${chyba}` : chyba,
         );
       };
+
+      if (android) {
+        const vysledek = await stahniFotkyPostupne(polozky, navigator, hlasPrubeh);
+        if (!vysledek.ok) {
+          ukazChybu(vysledek.uspech, vysledek.chyba);
+          return;
+        }
+        dokonciUspesne();
+        return;
+      }
 
       if (doGalerie) {
         const vysledek = await stahniFotkyDoGalerie(polozky, hlasPrubeh);

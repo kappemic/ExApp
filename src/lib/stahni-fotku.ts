@@ -69,6 +69,14 @@ export function jeDotykoveZarizeni(): boolean {
   return window.matchMedia("(pointer: coarse)").matches;
 }
 
+/**
+ * Android's share sheet only offers other apps, it has no "save image" like iOS.
+ * A plain download lands in Downloads, which the gallery indexes on its own.
+ */
+export function jeAndroid(nav: Navigator | undefined): boolean {
+  return /Android/i.test(nav?.userAgent ?? "");
+}
+
 /** Several photos on a phone go to the gallery when the browser can share files. */
 export function maStahnoutDoGalerie(telefon: boolean, lzeSdilet: boolean, pocet: number): boolean {
   return telefon && lzeSdilet && pocet >= 1;
@@ -218,8 +226,10 @@ export async function stahniFotkuZeUrl(
     return { ok: false, chyba: CHYBA_OBECNA };
   }
 
+  const android = jeAndroid(nav);
   let proud: ZapisovatelnyProud | null = null;
-  if (!lzeSdiletSoubory(nav)) {
+  // Android skips the picker too: it would ask for a folder instead of just saving.
+  if (!android && !lzeSdiletSoubory(nav)) {
     const vyber = await vyberSouborKUlozeni(nazevSouboru);
     if (vyber === "zruseno") return { ok: true, metoda: "zruseno" };
     if (vyber !== null) {
@@ -257,7 +267,8 @@ export async function stahniFotkuZeUrl(
   const nazev = upravPriponuNazvu(nazevSouboru, pripona);
   const soubor = new File([blob], nazev, { type: blob.type || `image/${pripona}` });
 
-  const sdilet = lzeSdiletSoubory(nav) && nav.canShare !== undefined && nav.canShare({ files: [soubor] });
+  const sdilet =
+    !android && lzeSdiletSoubory(nav) && nav.canShare !== undefined && nav.canShare({ files: [soubor] });
   const metoda = rozhodniMetoduStahnuti(sdilet);
 
   if (metoda === "share") {
@@ -294,20 +305,25 @@ export type PrubehStahovaniZip = (
 ) => void;
 
 /**
- * Downloads multiple photos one after another (legacy helper; prefer ZIP batch).
+ * Downloads multiple photos one after another as separate files (Android).
+ * Chrome asks once whether the site may download several files.
  * Stops on the first failure and reports how many succeeded.
  */
 export async function stahniFotkyPostupne(
   polozky: readonly { url: string; nazevSouboru: string }[],
   nav: Navigator = navigator,
+  onPrubeh?: PrubehStahovaniZip,
 ): Promise<StahniDavkaVysledek> {
   let uspech = 0;
-  for (const polozka of polozky) {
+  for (const [index, polozka] of polozky.entries()) {
+    onPrubeh?.(index, "probiha");
     const vysledek = await stahniFotkuZeUrl(polozka.url, polozka.nazevSouboru, nav);
     if (!vysledek.ok) {
+      onPrubeh?.(index, "chyba", vysledek.chyba);
       return { ok: false, chyba: vysledek.chyba, uspech };
     }
     uspech += 1;
+    onPrubeh?.(index, "hotovo");
   }
   return { ok: true, pocet: uspech };
 }

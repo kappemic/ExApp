@@ -1,6 +1,8 @@
-import { useEffect, useId, useMemo, useRef, type ChangeEvent, type JSX } from "react";
-import { acceptPriloh, formatVelikostiPrilohy, jeFotkaKNahledu } from "../../lib/prilohy-zpravy";
+import { useEffect, useId, useMemo, useRef, useState, type ChangeEvent, type JSX } from "react";
+import { ACCEPT_FOTEK, acceptPriloh, formatVelikostiPrilohy, jeFotkaKNahledu } from "../../lib/prilohy-zpravy";
+import { jeAndroid } from "../../lib/stahni-fotku";
 import Ikona from "../Ikona";
+import SpodniSheet from "../shell/SpodniSheet";
 import ZnackaSouboru from "./ZnackaSouboru";
 
 const TLACITKO =
@@ -16,7 +18,13 @@ export interface TlacitkoPrilohyProps {
   vzhled?: "krouzek" | "tichy";
 }
 
-/** Paperclip. Opens the system picker; the parent validates before send. */
+const POLOZKA_NABIDKY =
+  "bez-prejeti flex min-h-[56px] w-full items-center gap-3 rounded-xl px-1.5 py-2 text-left text-[15px] font-semibold text-inkoust hover:bg-povrch-2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-smrk [touch-action:manipulation]";
+
+/**
+ * Paperclip. Opens the system picker; the parent validates before send.
+ * Android first asks for the source, because its mixed picker has no gallery.
+ */
 export function TlacitkoPrilohy({
   disabled,
   onVyber,
@@ -24,6 +32,16 @@ export function TlacitkoPrilohy({
 }: TlacitkoPrilohyProps): JSX.Element {
   const vstupId: string = useId();
   const vstupRef = useRef<HTMLInputElement>(null);
+  const galerieRef = useRef<HTMLInputElement>(null);
+  const fotakRef = useRef<HTMLInputElement>(null);
+  const [nabidka, setNabidka] = useState(false);
+  const android = typeof navigator !== "undefined" && jeAndroid(navigator);
+
+  /** The picker must open within the tap itself, so click before closing. */
+  function otevri(vstup: HTMLInputElement | null): void {
+    vstup?.click();
+    setNabidka(false);
+  }
 
   function naZmenu(udalost: ChangeEvent<HTMLInputElement>): void {
     const seznam: FileList | null = udalost.target.files;
@@ -47,12 +65,38 @@ export function TlacitkoPrilohy({
         disabled={disabled}
         onChange={naZmenu}
       />
+      {android ? (
+        <>
+          <input ref={galerieRef} type="file" multiple accept={ACCEPT_FOTEK} tabIndex={-1} className="sr-only" aria-hidden="true" disabled={disabled} onChange={naZmenu} />
+          <input ref={fotakRef} type="file" accept="image/*" capture="environment" tabIndex={-1} className="sr-only" aria-hidden="true" disabled={disabled} onChange={naZmenu} />
+          <SpodniSheet otevreno={nabidka} titulek="Přiložit" nadDialogem onZavrit={() => setNabidka(false)}>
+            <div className="flex flex-col">
+              <button type="button" className={POLOZKA_NABIDKY} onClick={() => otevri(galerieRef.current)}>
+                <Ikona nazev="images" className="size-5 text-mech" />
+                Fotky z galerie
+              </button>
+              <button type="button" className={POLOZKA_NABIDKY} onClick={() => otevri(fotakRef.current)}>
+                <Ikona nazev="camera" className="size-5 text-mech" />
+                Vyfotit
+              </button>
+              <button type="button" className={POLOZKA_NABIDKY} onClick={() => otevri(vstupRef.current)}>
+                <Ikona nazev="file-text" className="size-5 text-mech" />
+                Soubor
+              </button>
+            </div>
+          </SpodniSheet>
+        </>
+      ) : null}
       <button
         type="button"
         disabled={disabled}
         aria-label="Přiložit soubor"
         title="Přiložit soubor"
-        onClick={() => vstupRef.current?.click()}
+        aria-haspopup={android ? "dialog" : undefined}
+        onClick={() => {
+          if (android) setNabidka(true);
+          else vstupRef.current?.click();
+        }}
         className={vzhled === "tichy" ? TLACITKO_TICHE : TLACITKO}
       >
         <svg

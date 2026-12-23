@@ -14,6 +14,12 @@ export function acceptPriloh(): string {
 }
 
 /**
+ * `accept` with nothing but images. Chrome on Android opens the gallery only
+ * then; one document type in the list leaves just the camera and files.
+ */
+export const ACCEPT_FOTEK = "image/jpeg,image/png,image/webp,image/gif";
+
+/**
  * Allowlisted extension from the basename. Mirrors the server rule:
  * last `.ext` of 1–10 alphanumerics, lowercased.
  */

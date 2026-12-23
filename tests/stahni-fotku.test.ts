@@ -17,6 +17,7 @@ import {
   segmentDoNazvu,
   stahniFotkyDoGalerie,
   stahniFotkyDoSlozky,
+  stahniFotkuZeUrl,
   stahniFotkyPostupne,
   upravPriponuNazvu,
 } from "../src/lib/stahni-fotku";
@@ -128,6 +129,75 @@ describe("stahniFotkyDoGalerie", () => {
     expect(vysledek.ok).toBe(false);
     if (vysledek.ok) return;
     expect(vysledek.soubory).toHaveLength(1);
+  });
+});
+
+describe("ukládání na Androidu", () => {
+  const ANDROID = "Mozilla/5.0 (Linux; Android 10; K) Chrome/140.0.0.0 Mobile Safari/537.36";
+  const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Version/18.0 Safari/604.1";
+
+  function priprav(userAgent: string) {
+    const stazene: string[] = [];
+    const share = vi.fn(async () => undefined);
+    const showSaveFilePicker = vi.fn();
+    vi.useFakeTimers();
+    vi.stubGlobal("fetch", async () =>
+      new Response(new Blob(["img"], { type: "image/jpeg" }), { status: 200 }),
+    );
+    vi.stubGlobal("window", { showSaveFilePicker });
+    vi.stubGlobal("document", {
+      createElement: () => {
+        const odkaz = {
+          download: "",
+          style: {},
+          click: () => stazene.push(odkaz.download),
+          remove: () => undefined,
+        };
+        return odkaz;
+      },
+      body: { appendChild: () => undefined },
+    });
+    const nav = { onLine: true, userAgent, canShare: () => true, share } as unknown as Navigator;
+    return { nav, share, showSaveFilePicker, stazene };
+  }
+
+  afterEach(() => {
+    vi.clearAllTimers();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it("uloží fotku rovnou, bez okna sdílení a výběru složky", async () => {
+    const { nav, share, showSaveFilePicker, stazene } = priprav(ANDROID);
+    const vysledek = await stahniFotkuZeUrl("/a", "a.jpg", nav);
+    expect(vysledek).toEqual({ ok: true, metoda: "download" });
+    expect(stazene).toEqual(["a.jpg"]);
+    expect(share).not.toHaveBeenCalled();
+    expect(showSaveFilePicker).not.toHaveBeenCalled();
+  });
+
+  it("víc fotek uloží jako samostatné soubory a hlásí průběh", async () => {
+    const { nav, stazene } = priprav(ANDROID);
+    const prubeh: string[] = [];
+    const vysledek = await stahniFotkyPostupne(
+      [
+        { url: "/a", nazevSouboru: "a.jpg" },
+        { url: "/b", nazevSouboru: "b.jpg" },
+      ],
+      nav,
+      (index, faze) => prubeh.push(`${index}:${faze}`),
+    );
+    expect(vysledek).toEqual({ ok: true, pocet: 2 });
+    expect(stazene).toEqual(["a.jpg", "b.jpg"]);
+    expect(prubeh).toEqual(["0:probiha", "0:hotovo", "1:probiha", "1:hotovo"]);
+  });
+
+  it("na iPhonu dál otevírá okno sdílení", async () => {
+    const { nav, share, stazene } = priprav(IPHONE);
+    const vysledek = await stahniFotkuZeUrl("/a", "a.jpg", nav);
+    expect(vysledek).toEqual({ ok: true, metoda: "share" });
+    expect(share).toHaveBeenCalledOnce();
+    expect(stazene).toEqual([]);
   });
 });
 
