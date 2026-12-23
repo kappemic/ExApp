@@ -10,6 +10,7 @@ import { skryteZpravy } from "../../drizzle/schema/skryte_zpravy";
 import { soukromeZpravy } from "../../drizzle/schema/soukrome_zpravy";
 import { zpravy } from "../../drizzle/schema/zpravy";
 import type { ApiCitace, ApiZprava, DruhZpravy } from "../../src/shared/api-types";
+import { nactiAnkety } from "./ankety";
 import type { Db } from "./db";
 import type { VysledekTelaZpravy } from "./zprava-prilohy";
 
@@ -80,8 +81,9 @@ export async function doplnStavZprav(
 ): Promise<ApiZprava[]> {
   if (seznam.length === 0) return [];
   const ids = seznam.map((zprava) => zprava.id).filter(jeUuidZpravy);
-  const [radky, skryte] = await Promise.all([
+  const [radky, ankety, skryte] = await Promise.all([
     nactiRadkyZprav(db, druh, ids),
+    nactiAnkety(db, druh, ids, userId),
     userId === null || ids.length === 0
       ? Promise.resolve<{ zpravaId: string }[]>([])
       : db
@@ -134,6 +136,7 @@ export async function doplnStavZprav(
       ...zprava,
       upravenoAt: radek.upravenoAt === null ? null : radek.upravenoAt.toISOString(),
       odpovedNa,
+      anketa: ankety.get(klic) ?? null,
     });
   }
   return vysledek;

@@ -10,7 +10,8 @@ import { useAuth } from "./useAuth";
 import type { ApiZprava, DruhZpravy } from "../shared/api-types";
 import { jeAdminUcet, maVlastniZpravyBezLimitu } from "../shared/mazani-zprav";
 import { zminkyNaJmena } from "../shared/zminky";
-import { skrytZpravu, upravZpravu, type DiskuzeVysledek } from "../lib/diskuze-api";
+import { sMymHlasem } from "../shared/api-typy/anketa";
+import { hlasujVAnkete, skrytZpravu, upravZpravu, type DiskuzeVysledek } from "../lib/diskuze-api";
 import {
   akceProZpravu,
   nahradZpravy,
@@ -22,6 +23,7 @@ import {
 } from "../lib/zpravy-akce";
 import PotvrditSmazaniSheet, { type DruhSmazani } from "../components/chat/PotvrditSmazaniSheet";
 import PreposlatSheet from "../components/chat/PreposlatSheet";
+import VideliSheet from "../components/chat/VideliSheet";
 
 export interface MoznostiAkciZprav {
   druh: DruhZpravy;
@@ -44,8 +46,8 @@ export interface MoznostiAkciZprav {
   zapomen?: (id: string) => void;
   /** Called after a change that the conversation list should reflect. */
   poZmene?: () => void;
-  /** Puts text into the composer (edit mode) and focuses it. */
-  doComposeru: (text: string) => void;
+  /** Puts text into the composer (edit mode) and focuses it. Null keeps what is written there. */
+  doComposeru: (text: string | null) => void;
   /** Names for mentions in copied, forwarded and previewed text. */
   jmena?: Readonly<Record<string, string>>;
 }
@@ -57,6 +59,8 @@ export interface AkceZprav {
   zrusOdpoved: () => void;
   uprava: ApiZprava | null;
   zrusUpravu: () => void;
+  /** Replaces my vote in a poll. Resolves to an error message or null. */
+  hlasuj: (zprava: ApiZprava, moznosti: number[]) => Promise<string | null>;
   /** Saves the edited text. False keeps the composer in edit mode. */
   ulozUpravu: (text: string) => Promise<boolean>;
   /** Short status for screen readers ("Text zkopírován."). */
@@ -91,6 +95,7 @@ export function useAkceZprav(moznosti: MoznostiAkciZprav): AkceZprav {
   const [mazeSe, setMazeSe] = useState(false);
   const [chybaSmazani, setChybaSmazani] = useState<string | null>(null);
   const [preposlat, setPreposlat] = useState<readonly ApiZprava[] | null>(null);
+  const [videli, setVideli] = useState<ApiZprava | null>(null);
   const [hlaska, setHlaska] = useState<string | null>(null);
   const [chyba, setChyba] = useState<string | null>(null);
 
@@ -99,6 +104,7 @@ export function useAkceZprav(moznosti: MoznostiAkciZprav): AkceZprav {
     setUprava(null);
     setSmazani(null);
     setPreposlat(null);
+    setVideli(null);
     setHlaska(null);
     setChyba(null);
   }, [klicVlakna]);
@@ -133,7 +139,8 @@ export function useAkceZprav(moznosti: MoznostiAkciZprav): AkceZprav {
       case "odpovedet":
         setUprava(null);
         setOdpoved(hlavni);
-        doComposeru("");
+        // A half-written message stays. Only the text of a cancelled edit goes away.
+        doComposeru(uprava === null ? null : "");
         return;
       case "upravit":
         setOdpoved(null);
@@ -154,6 +161,9 @@ export function useAkceZprav(moznosti: MoznostiAkciZprav): AkceZprav {
       }
       case "preposlat":
         setPreposlat(cile.map((zprava) => ({ ...zprava, text: zminkyNaJmena(zprava.text, jmena) })));
+        return;
+      case "videli":
+        setVideli(cile[cile.length - 1] ?? hlavni);
         return;
       case "napsat": {
         const odkaz = odkazNaSoukromyChat(currentUserId, hlavni.autorId);
@@ -245,6 +255,17 @@ export function useAkceZprav(moznosti: MoznostiAkciZprav): AkceZprav {
     return true;
   }
 
+  async function hlasuj(zprava: ApiZprava, moznosti: number[]): Promise<string | null> {
+    const puvodni = zprava.anketa ?? null;
+    if (puvodni === null) return null;
+    const nastav = (anketa: ApiZprava["anketa"]): void =>
+      setZpravy((prev) => nahradZpravy(prev, new Set([zprava.id]), (polozka) => ({ ...polozka, anketa })));
+    nastav(sMymHlasem(puvodni, moznosti));
+    const vysledek = await hlasujVAnkete(druh, zprava.id, moznosti);
+    nastav(vysledek.ok ? vysledek.data.anketa : puvodni);
+    return vysledek.ok ? null : vysledek.chyba;
+  }
+
   const zrusUpravu = useCallback(() => {
     setUprava(null);
     doComposeru("");
@@ -273,6 +294,7 @@ export function useAkceZprav(moznosti: MoznostiAkciZprav): AkceZprav {
           setHlaska(`Zpráva přeposlána do konverzace ${nazev}.`);
         }}
       />
+      <VideliSheet klic={klicVlakna} zprava={videli} onZavrit={() => setVideli(null)} />
     </>
   );
 
@@ -288,6 +310,7 @@ export function useAkceZprav(moznosti: MoznostiAkciZprav): AkceZprav {
     uprava: platnaUprava,
     zrusUpravu,
     ulozUpravu,
+    hlasuj,
     hlaska,
     chyba,
     dialogy,

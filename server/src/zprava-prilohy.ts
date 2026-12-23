@@ -23,6 +23,8 @@ import {
   VALIDACNI_ZPRAVY,
   type ApiZpravaPriloha,
 } from "../../src/shared/api-types";
+import type { NovaAnketa } from "../../src/shared/api-typy/anketa";
+import { ulozAnketu } from "./ankety";
 import type { Db } from "./db";
 import { posliObrazek } from "./obrazek-nahled";
 import {
@@ -437,9 +439,9 @@ async function smazCerstvouZpravu(
 }
 
 /**
- * PutObject first, then the message row, then attachment rows.
+ * PutObject first, then the message row, then the poll and attachment rows.
  * Any failure after a successful upload deletes those objects.
- * A failed attachment insert also deletes the message row just created.
+ * A failed poll or attachment insert also deletes the message row just created.
  */
 export async function zalozZpravuSPrilohami<T extends { id: string }>(
   nastaveni: R2Nastaveni | null,
@@ -447,6 +449,7 @@ export async function zalozZpravuSPrilohami<T extends { id: string }>(
   druh: DruhZpravaPrilohy,
   db: Db,
   vlozZpravu: () => Promise<T | undefined>,
+  anketa: NovaAnketa | null = null,
 ): Promise<T> {
   if (soubory.length > 0 && nastaveni === null) throw new ChybiUlozistePriloh();
   const nahrane: NahranaPriloha[] = [];
@@ -484,8 +487,10 @@ export async function zalozZpravuSPrilohami<T extends { id: string }>(
     }
     const zprava = await vlozZpravu();
     if (zprava === undefined) throw new Error("prazdny-returning");
-    if (nahrane.length === 0) return zprava;
+    if (nahrane.length === 0 && anketa === null) return zprava;
     try {
+      if (anketa !== null) await ulozAnketu(db, druh, zprava.id, anketa);
+      if (nahrane.length === 0) return zprava;
       await db.insert(zpravaPrilohy).values(
         nahrane.map((priloha) => ({
           druh,

@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { jeKonverzaceKlic } from "../drizzle/schema/konverzace_precteni";
-import { KLIC_DORUCENI, noveDorucene, slozZnacky } from "../server/src/stav-zprav";
-import { jeStavKonverzace, popisekStavu, stavZpravy } from "../src/shared/api-typy/stav-zprav";
+import { KLIC_DORUCENI, noveDorucene, rozdelLidi, slozZnacky } from "../server/src/stav-zprav";
+import { jeKdoVidel, jeStavKonverzace, popisekStavu, stavZpravy } from "../src/shared/api-typy/stav-zprav";
 import type { ApiKonverzace } from "../src/shared/api-types";
 
 const v = (minuta: number): string => new Date(Date.UTC(2026, 11, 23, 10, minuta)).toISOString();
@@ -28,6 +28,22 @@ describe("stavZpravy", () => {
 });
 
 describe("značky na serveru", () => {
+  it("rozdělí lidi na ty, co zprávu viděli, a ty, kterým jen přišla", () => {
+    const znacka = (userId: string, minuta: number) => ({ userId, cas: new Date(v(minuta)) });
+    expect(
+      rozdelLidi(
+        [znacka("videl", 6), znacka("driv", 4)],
+        [znacka("videl", 5), znacka("driv", 5), znacka("nic", 3)],
+        new Date(v(5)),
+      ),
+    ).toEqual({ videli: ["videl"], doruceno: ["driv"] });
+  });
+
+  it("odpověď se jmény se ověří", () => {
+    expect(jeKdoVidel({ videli: [{ id: "a", jmeno: "Jana", avatarUrl: null }], doruceno: [] })).toBe(true);
+    expect(jeKdoVidel({ videli: [{ id: "a" }], doruceno: [] })).toBe(false);
+  });
+
   it("bere nejnovější značku člověka a přečtené počítá i jako doručené", () => {
     const cas = (minuta: number) => new Date(v(minuta));
     expect(

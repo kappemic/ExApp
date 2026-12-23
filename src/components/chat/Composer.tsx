@@ -24,9 +24,12 @@ export interface ComposerProps {
    * Vrátí text a soubory do pole, když server odeslání odmítl. Úprava zprávy
    * tudy předvyplní text; `fokus` pak přesune kurzor do pole na konec.
    */
-  navratTextu?: { token: number; text: string; soubory?: readonly File[]; fokus?: boolean } | null;
+  /** `text: null` keeps the written text and only focuses the field. */
+  navratTextu?: { token: number; text: string | null; soubory?: readonly File[]; fokus?: boolean } | null;
   /** Pruh nad polem: odpověď na zprávu nebo úprava. */
   nadPolem?: ReactNode;
+  /** Opens the new poll form from the paperclip menu. */
+  onAnketa?: () => void;
   /** Úprava zprávy: bez příloh, tlačítko ukládá. */
   rezimUpravy?: boolean;
   /** Global chats can mention a person or a role. */
@@ -89,6 +92,7 @@ export default function Composer({
   pretazene = null,
   nadPolem = null,
   rezimUpravy = false,
+  onAnketa,
 }: ComposerProps): JSX.Element {
   const [text, setText] = useState<string>("");
   const [caret, setCaret] = useState(0);
@@ -113,6 +117,14 @@ export default function Composer({
 
   useEffect(() => {
     if (navratTextu === null) return;
+    if (navratTextu.text === null) {
+      // At once: iOS opens the keyboard only within the touch itself. The menu
+      // gives focus back to the message when it closes, hence the second try.
+      const zaostri = (): void => poleRef.current?.focus({ preventScroll: true });
+      zaostri();
+      requestAnimationFrame(zaostri);
+      return;
+    }
     const doPole = zpravaDoPole(navratTextu.text, jmenaRef.current);
     vybraniRef.current = doPole.vybrane;
     setText(doPole.text);
@@ -280,7 +292,7 @@ export default function Composer({
       {nadPolem}
       {rezimUpravy ? null : <TacekPriloh soubory={soubory} disabled={odesilaSe} onOdebrat={naOdebratSoubor} />}
       <div className="flex min-w-0 items-end gap-1 rounded-3xl border border-linka bg-povrch py-[1px] pl-1 pr-1.5 transition-colors has-[textarea:focus]:border-pole motion-reduce:transition-none min-[90rem]:gap-2 min-[90rem]:rounded-none min-[90rem]:border-0 min-[90rem]:bg-transparent min-[90rem]:p-0">
-        {rezimUpravy ? <span aria-hidden="true" className="w-2 shrink-0" /> : <TlacitkoPrilohy disabled={odesilaSe} onVyber={naVyberSouboru} />}
+        {rezimUpravy ? <span aria-hidden="true" className="w-2 shrink-0" /> : <TlacitkoPrilohy disabled={odesilaSe} onVyber={naVyberSouboru} onAnketa={onAnketa} />}
         <div className="relative flex min-w-0 flex-1 min-[90rem]:rounded-[10px] min-[90rem]:bg-povrch-2">
         {zminky ? (
           <div

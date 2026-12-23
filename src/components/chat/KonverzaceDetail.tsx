@@ -44,6 +44,8 @@ import { poslouchejZmeny, tykaSeKonverzace } from "../../lib/zive-udalosti";
 import { useStavKonverzace } from "../../hooks/useStavKonverzace";
 import { partnerSoukromeho } from "../../shared/soukromy-klic";
 import { TlacitkoProfilu } from "../clen/ClenProfil";
+import type { NovaAnketa } from "../../shared/api-typy/anketa";
+import AnketaSheet from "./AnketaSheet";
 import { optimistickePrilohy } from "../../lib/prilohy-zpravy";
 import { nactiFotkyVlakna, seskupRadkyVlakna } from "../../lib/chat-fotky";
 import { idZeKliceSkupiny } from "../../lib/skupiny-pristup";
@@ -243,7 +245,7 @@ export default function KonverzaceDetail({
   const [oznameni, setOznameni] = useState<string | null>(null);
   const [navratTextu, setNavratTextu] = useState<{
     token: number;
-    text: string;
+    text: string | null;
     soubory?: readonly File[];
     fokus?: boolean;
   } | null>(null);
@@ -528,6 +530,24 @@ export default function KonverzaceDetail({
     };
   }, [stav, prazdneVlakno, dotazVlakna]);
 
+  async function naAnketu(otazka: string, anketa: NovaAnketa): Promise<string | null> {
+    const odpovedNa: ApiZprava | null = akceZprav.odpoved;
+    const generace: number = generaceRef.current;
+    const vysledek = await odesliDoKonverzace(konverzace, currentUserId, otazka, [], odpovedNa?.id, anketa);
+    if (!vysledek.ok) return vysledek.chyba;
+    if (generace !== generaceRef.current) return null;
+    const { zprava } = vysledek.data;
+    drzetRef.current.set(zprava.id, zprava);
+    scrollNaKonecRef.current = true;
+    setZpravy((prev) => seradVlakno([...prev.filter((polozka) => polozka.id !== zprava.id), zprava]));
+    onNahled?.(zprava);
+    if (odpovedNa !== null) akceZprav.zrusOdpoved();
+    setOznameni("Anketa odeslána.");
+    onPrecteno?.(klic);
+    onPoOdeslani?.();
+    return null;
+  }
+
   async function naOdeslat(text: string, soubory: readonly File[]): Promise<void> {
     if (odesilaSe) return;
     if (akceZprav.uprava !== null) {
@@ -627,7 +647,8 @@ export default function KonverzaceDetail({
     return Promise.resolve({ ok: false as const, chyba: "Zprávu se nepodařilo smazat." });
   }
 
-  const doComposeru = useCallback((text: string): void => {
+  const [novaAnketa, setNovaAnketa] = useState(false);
+  const doComposeru = useCallback((text: string | null): void => {
     setNavratTextu({ token: Date.now(), text, fokus: true });
   }, []);
 
@@ -973,6 +994,7 @@ export default function KonverzaceDetail({
                               jmena={jmena}
                               akce={akceZprav.akceProRadek(cile)}
                               onAkce={(akce) => akceZprav.spust(akce, cile)}
+                              onHlas={prihlasen ? (moznosti) => akceZprav.hlasuj(zprava, moznosti) : undefined}
                               odchazi={odchazejici.has(zprava.id)}
                               onOtevriObrazek={
                                 maLightroom ? (prilohaId) => void lightroom.otevri(prilohaId) : undefined
@@ -1046,6 +1068,7 @@ export default function KonverzaceDetail({
                   zminky={jeGlobal}
                   clenove={clenove}
                   pretazene={pretazene}
+                  onAnketa={() => setNovaAnketa(true)}
                   rezimUpravy={akceZprav.uprava !== null}
                   nadPolem={
                     akceZprav.uprava !== null ? (
@@ -1066,6 +1089,7 @@ export default function KonverzaceDetail({
         )}
       </div>
       {akceZprav.dialogy}
+      <AnketaSheet otevreno={novaAnketa} onZavrit={() => setNovaAnketa(false)} onOdeslat={naAnketu} />
       {maLightroom && lightroom.otevreno ? (
         <ChatLightroom
           nazev={nazev}

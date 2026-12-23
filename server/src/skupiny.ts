@@ -27,6 +27,7 @@ import {
   type PravoSkupiny,
   type SkupinaRole,
 } from "../../src/lib/skupiny-pristup";
+import { ctiAnketu } from "./ankety";
 import {
   type AutentizovanyRequest,
   type SessionUzivatel,
@@ -293,6 +294,25 @@ export async function overCteniZpravSkupiny(
   return "ok";
 }
 
+/** Accounts whose roles may read the group. */
+export async function idCtenaruSkupiny(db: Db, id: string): Promise<string[]> {
+  const skupina = (await nactiSkupiny(db)).find((polozka) => polozka.id === id);
+  if (skupina === undefined) return [];
+  const ucty = await db
+    .select({ id: users.id, clenstvi: users.clenstvi, funkce: users.funkce, isAdmin: users.isAdmin })
+    .from(users);
+  return ucty
+    .filter((ucet) => {
+      const role = roleZProfilu({
+        clenstvi: ucet.clenstvi === "aktivni_clen" ? "aktivni_clen" : "clen",
+        funkce: ucet.funkce === "vedeni" || ucet.funkce === "rada" ? ucet.funkce : null,
+        isAdmin: ucet.isAdmin,
+      });
+      return muzeCistSkupinu(role, skupina.prava);
+    })
+    .map((ucet) => ucet.id);
+}
+
 export function registrujSkupiny(app: Express): void {
   app.get("/api/diskuze/skupiny", (req: Request, res: Response) => {
     void (async (): Promise<void> => {
@@ -545,6 +565,11 @@ export function registrujSkupiny(app: Express): void {
             text = nactene.data.text;
             soubory = nactene.data.soubory;
           }
+          const anketa = ctiAnketu(nactene, text);
+          if (!anketa.ok) {
+            posliChybu(res, "VALIDATION_ERROR", anketa.chyba, { anketa: [anketa.chyba] });
+            return;
+          }
           try {
             const db = getDb();
             const skupina = (await nactiSkupiny(db)).find((polozka) => polozka.id === id);
@@ -600,6 +625,7 @@ export function registrujSkupiny(app: Express): void {
                   .returning();
                 return vlozene[0];
               },
+              anketa.data,
             );
             const mapa = await nactiMapuPriloh(db, "skupina", [radek.id]);
             const zprava = naZpravu(

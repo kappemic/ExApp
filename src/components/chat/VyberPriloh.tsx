@@ -14,6 +14,8 @@ const TLACITKO_TICHE =
 export interface TlacitkoPrilohyProps {
   disabled: boolean;
   onVyber: (soubory: File[]) => void;
+  /** Adds "Anketa" to the menu, so the paperclip then opens the menu on every device. */
+  onAnketa?: () => void;
   /** `tichy` drops the ink ring. Used by the expedition log. */
   vzhled?: "krouzek" | "tichy";
 }
@@ -24,10 +26,12 @@ const POLOZKA_NABIDKY =
 /**
  * Paperclip. Opens the system picker; the parent validates before send.
  * Android first asks for the source, because its mixed picker has no gallery.
+ * Where a poll can be sent, the menu opens everywhere.
  */
 export function TlacitkoPrilohy({
   disabled,
   onVyber,
+  onAnketa,
   vzhled = "krouzek",
 }: TlacitkoPrilohyProps): JSX.Element {
   const vstupId: string = useId();
@@ -36,6 +40,7 @@ export function TlacitkoPrilohy({
   const fotakRef = useRef<HTMLInputElement>(null);
   const [nabidka, setNabidka] = useState(false);
   const android = typeof navigator !== "undefined" && jeAndroid(navigator);
+  const maNabidku = android || onAnketa !== undefined;
 
   /** The picker must open within the tap itself, so click before closing. */
   function otevri(vstup: HTMLInputElement | null): void {
@@ -69,32 +74,51 @@ export function TlacitkoPrilohy({
         <>
           <input ref={galerieRef} type="file" multiple accept={ACCEPT_FOTEK} tabIndex={-1} className="sr-only" aria-hidden="true" disabled={disabled} onChange={naZmenu} />
           <input ref={fotakRef} type="file" accept="image/*" capture="environment" tabIndex={-1} className="sr-only" aria-hidden="true" disabled={disabled} onChange={naZmenu} />
-          <SpodniSheet otevreno={nabidka} titulek="Přiložit" nadDialogem onZavrit={() => setNabidka(false)}>
-            <div className="flex flex-col">
-              <button type="button" className={POLOZKA_NABIDKY} onClick={() => otevri(galerieRef.current)}>
-                <Ikona nazev="images" className="size-5 text-mech" />
-                Fotky z galerie
-              </button>
-              <button type="button" className={POLOZKA_NABIDKY} onClick={() => otevri(fotakRef.current)}>
-                <Ikona nazev="camera" className="size-5 text-mech" />
-                Vyfotit
-              </button>
-              <button type="button" className={POLOZKA_NABIDKY} onClick={() => otevri(vstupRef.current)}>
-                <Ikona nazev="file-text" className="size-5 text-mech" />
-                Soubor
-              </button>
-            </div>
-          </SpodniSheet>
         </>
+      ) : null}
+      {maNabidku ? (
+        <SpodniSheet otevreno={nabidka} titulek="Přiložit" nadDialogem onZavrit={() => setNabidka(false)}>
+          <div className="flex flex-col min-[90rem]:pb-5">
+            {android ? (
+              <>
+                <button type="button" className={POLOZKA_NABIDKY} onClick={() => otevri(galerieRef.current)}>
+                  <Ikona nazev="images" className="size-5 text-mech" />
+                  Fotky z galerie
+                </button>
+                <button type="button" className={POLOZKA_NABIDKY} onClick={() => otevri(fotakRef.current)}>
+                  <Ikona nazev="camera" className="size-5 text-mech" />
+                  Vyfotit
+                </button>
+              </>
+            ) : null}
+            <button type="button" className={POLOZKA_NABIDKY} onClick={() => otevri(vstupRef.current)}>
+              <Ikona nazev={android ? "file-text" : "images"} className="size-5 text-mech" />
+              {android ? "Soubor" : "Fotka nebo soubor"}
+            </button>
+            {onAnketa !== undefined ? (
+              <button
+                type="button"
+                className={POLOZKA_NABIDKY}
+                onClick={() => {
+                  setNabidka(false);
+                  onAnketa();
+                }}
+              >
+                <Ikona nazev="chart-bar" className="size-5 text-mech" />
+                Anketa
+              </button>
+            ) : null}
+          </div>
+        </SpodniSheet>
       ) : null}
       <button
         type="button"
         disabled={disabled}
-        aria-label="Přiložit soubor"
-        title="Přiložit soubor"
-        aria-haspopup={android ? "dialog" : undefined}
+        aria-label={onAnketa === undefined ? "Přiložit soubor" : "Přiložit soubor nebo anketu"}
+        title={onAnketa === undefined ? "Přiložit soubor" : "Přiložit soubor nebo anketu"}
+        aria-haspopup={maNabidku ? "dialog" : undefined}
         onClick={() => {
-          if (android) setNabidka(true);
+          if (maNabidku) setNabidka(true);
           else vstupRef.current?.click();
         }}
         className={vzhled === "tichy" ? TLACITKO_TICHE : TLACITKO}

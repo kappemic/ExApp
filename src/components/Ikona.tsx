@@ -246,6 +246,14 @@ const CESTY = {
     </>
   ),
   check: <path d="M20 6 9 17l-5-5" />,
+  "chart-bar": (
+    <>
+      <path d="M3 3v16a2 2 0 0 0 2 2h16" />
+      <path d="M7 16h8" />
+      <path d="M7 11h12" />
+      <path d="M7 6h3" />
+    </>
+  ),
   "check-check": (
     <>
       <path d="M18 6 7 17l-5-5" />

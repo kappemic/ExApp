@@ -17,6 +17,8 @@ export type { ExpeditionRow, NewExpeditionRow } from "./expeditions";
 export { participants } from "./participants";
 export { vypravyPripominky } from "./vypravy_pripominky";
 export { skryteZpravy } from "./skryte_zpravy";
+export { ankety, anketaHlasy } from "./ankety";
+export type { AnketaRow } from "./ankety";
 export type { Participant, NewParticipant } from "./participants";
 export { photos } from "./photos";
 export type { Photo, NewPhoto } from "./photos";

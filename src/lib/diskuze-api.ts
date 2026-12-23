@@ -44,7 +44,20 @@ import {
   type ZpravyListQuery,
   type ZpravyListResponse,
 } from "../shared/api-types";
-import { jeStavKonverzace, STAV_ZPRAV_PATH, type StavKonverzaceResponse } from "../shared/api-typy/stav-zprav";
+import {
+  hlasovatPath,
+  jeHlasovatOdpoved,
+  type HlasovatResponse,
+  type NovaAnketa,
+} from "../shared/api-typy/anketa";
+import {
+  jeKdoVidel,
+  jeStavKonverzace,
+  KDO_VIDEL_PATH,
+  STAV_ZPRAV_PATH,
+  type KdoVidelResponse,
+  type StavKonverzaceResponse,
+} from "../shared/api-typy/stav-zprav";
 import type { PravoSkupiny, SkupinyListResponse } from "./skupiny-pristup";
 
 export type { ApiZprava };
@@ -57,6 +70,7 @@ export type DiskuzeVysledek<T> =
 
 const OFFLINE_CTENI = "Zprávy jsou bez připojení nedostupné.";
 const OFFLINE_ZAPIS = "Bez připojení zprávu poslat nejde. Zkus to později.";
+const OFFLINE_HLAS = "Bez připojení hlasovat nejde. Zkus to později.";
 const OFFLINE_MAZANI = "Bez připojení smazat nejde. Zkus to později.";
 const OFFLINE_META = "Přečtení je bez připojení nedostupné.";
 const OFFLINE_READ = "Bez připojení označit jako přečtené nejde. Zkus to později.";
@@ -149,7 +163,7 @@ export async function getZpravy(
  */
 async function odesliZpravuNaCestu(
   cesta: string,
-  pole: Record<string, string>,
+  pole: Record<string, string | NovaAnketa>,
   soubory: readonly File[] | undefined,
 ): Promise<{ odpoved: Response; telo: unknown } | { chyba: string }> {
   const zaklad: string = apiBase();
@@ -158,7 +172,10 @@ async function odesliZpravuNaCestu(
   let body: BodyInit;
   if (soubory !== undefined && soubory.length > 0) {
     const form = new FormData();
-    for (const [klic, hodnota] of Object.entries(pole)) form.append(klic, hodnota);
+    for (const [klic, hodnota] of Object.entries(pole)) {
+      // A poll never travels with files.
+      if (typeof hodnota === "string") form.append(klic, hodnota);
+    }
     for (const soubor of soubory) form.append("soubor", soubor, soubor.name);
     body = form;
   } else {
@@ -207,10 +224,11 @@ export async function posliZpravu(
   text: string,
   soubory?: readonly File[],
   odpovedNaId?: string,
+  anketa?: NovaAnketa,
 ): Promise<DiskuzeVysledek<PosliZpravuResponse>> {
   const odeslano = await odesliZpravuNaCestu(
     zpravyPath(idVypravy),
-    { text: text.trim(), ...sOdpovedi(odpovedNaId) },
+    { text: text.trim(), ...sOdpovedi(odpovedNaId), ...(anketa === undefined ? {} : { anketa }) },
     soubory,
   );
   if (!jeOdpovedFetch(odeslano)) return { ok: false, chyba: odeslano.chyba };
@@ -321,6 +339,23 @@ export async function getStavKonverzace(klic: string): Promise<DiskuzeVysledek<S
   }
 }
 
+/** Kdo viděl moji zprávu ve společném chatu. */
+export async function getKdoVidel(klic: string, zprava: string): Promise<DiskuzeVysledek<KdoVidelResponse>> {
+  const zaklad: string = apiBase();
+  if (zaklad.length === 0) return { ok: false, chyba: OFFLINE_META };
+  try {
+    const dotaz = new URLSearchParams({ klic, zprava }).toString();
+    const odpoved: Response = await fetch(`${zaklad}${KDO_VIDEL_PATH}?${dotaz}`, {
+      credentials: "include",
+      headers: { Accept: "application/json" },
+    });
+    const telo: unknown = await ctiJsonTelo(odpoved);
+    return odpoved.ok && jeKdoVidel(telo) ? { ok: true, data: telo } : chybaZApiTela(telo);
+  } catch {
+    return { ok: false, chyba: OFFLINE_META };
+  }
+}
+
 /** Soukromé vlákno dvou účtů (jen účastník). */
 export async function getSoukromeZpravy(
   klic: string,
@@ -348,10 +383,11 @@ export async function posliSoukromouZpravu(
   text: string,
   soubory?: readonly File[],
   odpovedNaId?: string,
+  anketa?: NovaAnketa,
 ): Promise<DiskuzeVysledek<PosliZpravuResponse>> {
   const odeslano = await odesliZpravuNaCestu(
     "/api/diskuze/soukrome",
-    { partnerId, text: text.trim(), ...sOdpovedi(odpovedNaId) },
+    { partnerId, text: text.trim(), ...sOdpovedi(odpovedNaId), ...(anketa === undefined ? {} : { anketa }) },
     soubory,
   );
   if (!jeOdpovedFetch(odeslano)) return { ok: false, chyba: odeslano.chyba };
@@ -399,10 +435,11 @@ export async function posliGlobalZpravu(
   text: string,
   soubory?: readonly File[],
   odpovedNaId?: string,
+  anketa?: NovaAnketa,
 ): Promise<DiskuzeVysledek<PosliGlobalZpravuResponse>> {
   const odeslano = await odesliZpravuNaCestu(
     GLOBALNI_ZPRAVY_PATH,
-    { channel, text: text.trim(), ...sOdpovedi(odpovedNaId) },
+    { channel, text: text.trim(), ...sOdpovedi(odpovedNaId), ...(anketa === undefined ? {} : { anketa }) },
     soubory,
   );
   if (!jeOdpovedFetch(odeslano)) return { ok: false, chyba: odeslano.chyba };
@@ -598,10 +635,11 @@ export async function posliSkupinaZpravu(
   text: string,
   soubory?: readonly File[],
   odpovedNaId?: string,
+  anketa?: NovaAnketa,
 ): Promise<DiskuzeVysledek<PosliZpravuResponse>> {
   const odeslano = await odesliZpravuNaCestu(
     `/api/diskuze/skupiny/${encodeURIComponent(id)}/zpravy`,
-    { text: text.trim(), ...sOdpovedi(odpovedNaId) },
+    { text: text.trim(), ...sOdpovedi(odpovedNaId), ...(anketa === undefined ? {} : { anketa }) },
     soubory,
   );
   if (!jeOdpovedFetch(odeslano)) return { ok: false, chyba: odeslano.chyba };
@@ -610,6 +648,28 @@ export async function posliSkupinaZpravu(
     return { ok: true, data: telo };
   }
   return chybaZApiTela(telo);
+}
+
+/** Moje hlasy v anketě (nahradí předchozí, prázdné pole je zruší). */
+export async function hlasujVAnkete(
+  druh: DruhZpravy,
+  id: string,
+  moznosti: readonly number[],
+): Promise<DiskuzeVysledek<HlasovatResponse>> {
+  const zaklad: string = apiBase();
+  if (zaklad.length === 0) return { ok: false, chyba: OFFLINE_HLAS };
+  try {
+    const odpoved: Response = await fetch(`${zaklad}${hlasovatPath(druh, id)}`, {
+      method: "POST",
+      credentials: "include",
+      headers: { Accept: "application/json", "Content-Type": "application/json" },
+      body: JSON.stringify({ moznosti }),
+    });
+    const telo: unknown = await ctiJsonTelo(odpoved);
+    return odpoved.ok && jeHlasovatOdpoved(telo) ? { ok: true, data: telo } : chybaZApiTela(telo);
+  } catch {
+    return { ok: false, chyba: OFFLINE_HLAS };
+  }
 }
 
 /** Úprava textu vlastní zprávy (okno podle shared/mazani-zprav). */

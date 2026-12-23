@@ -1,12 +1,45 @@
 /**
- * Sent / delivered / read state of a conversation. Only times go out, never
- * who read it, and the caller's own marks are left out.
+ * Sent / delivered / read state of a conversation, without the caller's own
+ * marks. The state gives only times; names go only to the author of a message
+ * in a shared chat.
  */
 
 /** GET ?klic= : marks of the other people in the conversation. */
 export const STAV_ZPRAV_PATH = "/api/diskuze/stav" as const;
 /** POST { klic }: the device received a notification while the app was closed. */
 export const DORUCENO_PATH = "/api/diskuze/doruceno" as const;
+
+/** GET ?klic=&zprava= : who has seen my message. Shared chats only. */
+export const KDO_VIDEL_PATH = "/api/diskuze/stav/lide" as const;
+
+export interface ClovekStavu {
+  id: string;
+  jmeno: string;
+  avatarUrl: string | null;
+}
+
+export interface KdoVidelResponse {
+  videli: ClovekStavu[];
+  /** Received, not seen yet. */
+  doruceno: ClovekStavu[];
+}
+
+export function jePoleLidi(hodnota: unknown): hodnota is ClovekStavu[] {
+  return (
+    Array.isArray(hodnota) &&
+    hodnota.every((clovek: unknown) => {
+      if (typeof clovek !== "object" || clovek === null) return false;
+      const { id, jmeno, avatarUrl } = clovek as Record<string, unknown>;
+      return typeof id === "string" && typeof jmeno === "string" && (avatarUrl === null || typeof avatarUrl === "string");
+    })
+  );
+}
+
+export function jeKdoVidel(hodnota: unknown): hodnota is KdoVidelResponse {
+  if (typeof hodnota !== "object" || hodnota === null) return false;
+  const zaznam = hodnota as Record<string, unknown>;
+  return jePoleLidi(zaznam["videli"]) && jePoleLidi(zaznam["doruceno"]);
+}
 
 export interface StavKonverzaceResponse {
   /** ISO times, one per person: everything older is read by them. */

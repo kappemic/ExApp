@@ -1,3 +1,4 @@
+import type { ApiAnketa } from "../src/shared/api-typy/anketa.ts";
 import type { UserId } from "../src/shared/api-typy/spolecne.ts";
 /**
  * Ukázková data pro `npm run dev:demo`. Nic z toho nejde do databáze ani do
@@ -551,6 +552,21 @@ function priloha(id: string, nazev: string, kB: number): ApiZpravaPriloha {
   return { id, nazev, bajty: kB * 1024, contentType: jeObrazek ? "image/jpeg" : "application/octet-stream", jeObrazek };
 }
 
+/** Skončená anketa: u každé možnosti indexy hlasujících. */
+function skoncenaAnketa(moznosti: [string, number[]][], konec: string): ApiAnketa {
+  return {
+    moznosti: moznosti.map(([text, kdo]) => ({
+      text,
+      hlasu: kdo.length,
+      kdo: kdo.map((index) => ({ id: UZIVATELE[index].id, jmeno: celeJmeno(index), avatarUrl: null })),
+    })),
+    vicOdpovedi: false,
+    konec,
+    hlasujicich: new Set(moznosti.flatMap(([, kdo]) => kdo)).size,
+    moje: moznosti.flatMap(([, kdo], index) => (kdo.includes(0) ? [index] : [])),
+  };
+}
+
 export const ZPRAVY = new Map<string, ApiZprava[]>([
   [
     "general",
@@ -581,6 +597,17 @@ export const ZPRAVY = new Map<string, ApiZprava[]>([
         priloha("chat-s2", "krkonose-den1.gpx", 88),
         priloha("chat-s3", "Rozpočet.xlsx", 24),
       ]),
+      {
+        ...zprava("g15", 1, "general", "Kdy vyrazíme na přechod Jizerek?", cas(-1, 18)),
+        anketa: skoncenaAnketa(
+          [
+            ["V sobotu ráno", [0, 2, 3, 5, 8]],
+            ["Už v pátek po škole", [1, 6]],
+            ["V neděli", []],
+          ],
+          cas(0, 18),
+        ),
+      },
     ],
   ],
   [

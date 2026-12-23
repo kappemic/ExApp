@@ -46,6 +46,8 @@ function stejnyDen(aIso: string, bIso: string): boolean {
 }
 import ChatLightroom, { useChatLightroom } from "./ChatLightroom";
 import Ikona from "../Ikona";
+import type { NovaAnketa } from "../../shared/api-typy/anketa";
+import AnketaSheet from "./AnketaSheet";
 import { TacekPriloh, TlacitkoPrilohy } from "./VyberPriloh";
 
 export interface DiskuzeBoxProps {
@@ -394,6 +396,23 @@ export default function DiskuzeBox({
     setChybaSouboru(null);
   }
 
+  async function naAnketu(otazka: string, anketa: NovaAnketa): Promise<string | null> {
+    const odpovedNa: ApiZprava | null = akceZprav.odpoved;
+    const generace: number = generaceRef.current;
+    const vysledek = await posliZpravu(idVypravy, otazka, [], odpovedNa?.id, anketa);
+    if (!vysledek.ok) return vysledek.chyba;
+    if (generace !== generaceRef.current) return null;
+    const { zprava } = vysledek.data;
+    drzetRef.current.set(zprava.id, zprava);
+    scrollNaKonecRef.current = true;
+    setZpravy((prev) => seradZpravy([...prev.filter((polozka) => polozka.id !== zprava.id), zprava]));
+    if (odpovedNa !== null) akceZprav.zrusOdpoved();
+    setOznamenie("Anketa odeslána.");
+    oznacenoRef.current = idVypravy;
+    void oznacVlaknoJakoPrectene(idVypravy);
+    return null;
+  }
+
   async function naOdeslat(udalost: FormEvent<HTMLFormElement>): Promise<void> {
     udalost.preventDefault();
     if (akceZprav.uprava !== null) {
@@ -474,7 +493,19 @@ export default function DiskuzeBox({
     });
   }
 
-  const doComposeru = useCallback((novy: string): void => {
+  const [novaAnketa, setNovaAnketa] = useState(false);
+  const doComposeru = useCallback((novy: string | null): void => {
+    if (novy === null) {
+      // Same as in Composer: at once for iOS, again after the menu closes.
+      const zaostri = (): void => poleRef.current?.focus({ preventScroll: true });
+      zaostri();
+      requestAnimationFrame(() => {
+        zaostri();
+        // The page scrolls here, so the field can lie under the bottom bar.
+        poleRef.current?.scrollIntoView({ block: "nearest" });
+      });
+      return;
+    }
     setText(novy);
     requestAnimationFrame(() => {
       const pole = poleRef.current;
@@ -629,6 +660,7 @@ export default function DiskuzeBox({
                     pocetPrectenych
                     akce={akceZprav.akceProRadek(cile)}
                     onAkce={(akce) => akceZprav.spust(akce, cile)}
+                    onHlas={prihlasen ? (moznosti) => akceZprav.hlasuj(zprava, moznosti) : undefined}
                     odchazi={odchazejici.has(zprava.id)}
                     onOtevriObrazek={(prilohaId) => void lightroom.otevri(prilohaId)}
                   />
@@ -673,7 +705,7 @@ export default function DiskuzeBox({
               {/* Telefon: obrázek nejde vložit ze schránky, proto sponka navíc proti návrhu. */}
               {upravuje ? null : (
                 <span className="min-[90rem]:hidden">
-                  <TlacitkoPrilohy vzhled="tichy" disabled={odesilaSe} onVyber={naVyberSouboru} />
+                  <TlacitkoPrilohy vzhled="tichy" disabled={odesilaSe} onVyber={naVyberSouboru} onAnketa={() => setNovaAnketa(true)} />
                 </span>
               )}
               <div className="flex min-w-0 flex-1 items-end max-[90rem]:pr-1 min-[90rem]:px-3 min-[90rem]:rounded-[10px] min-[90rem]:border min-[90rem]:border-transparent min-[90rem]:bg-povrch-2 transition-colors motion-reduce:transition-none min-[90rem]:has-[textarea:focus]:border-pole">
@@ -758,6 +790,7 @@ export default function DiskuzeBox({
         </>
       )}
       {akceZprav.dialogy}
+      <AnketaSheet otevreno={novaAnketa} onZavrit={() => setNovaAnketa(false)} onOdeslat={naAnketu} />
       {lightroom.otevreno ? (
         <ChatLightroom
           nazev={nazevVypravy ?? "výprava"}

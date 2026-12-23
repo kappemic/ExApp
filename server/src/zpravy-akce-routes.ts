@@ -17,11 +17,12 @@ import { vyzadujPrihlaseni, type AutentizovanyRequest, type SessionUzivatel } fr
 import { posliChybu, vnitrniChyba } from "./chyby";
 import { getDb, type Db } from "./db";
 import { overCteniZpravSkupiny } from "./skupiny";
+import { nactiAnkety } from "./ankety";
 import { validujZpravu } from "./validace-domeny/zpravy";
 import { oznamZmenuKonverzace } from "./zive-udalosti";
 import { jeUuidZpravy, nactiRadkyZprav, type RadekZpravy } from "./zpravy-stav";
 
-function ctiParametry(req: Request): { druh: DruhZpravy; id: string } | null {
+export function ctiParametryZpravy(req: Request): { druh: DruhZpravy; id: string } | null {
   const druh = req.params["druh"];
   const id = typeof req.params["id"] === "string" ? req.params["id"].trim() : "";
   if (!jeDruhZpravy(druh) || !jeUuidZpravy(id)) return null;
@@ -29,7 +30,7 @@ function ctiParametry(req: Request): { druh: DruhZpravy; id: string } | null {
 }
 
 /** The message, if this account may read its thread. */
-async function nactiCitelnou(
+export async function nactiCitelnouZpravu(
   db: Db,
   druh: DruhZpravy,
   id: string,
@@ -49,7 +50,7 @@ export function registrujAkceZprav(app: Express): void {
   app.patch("/api/diskuze/zprava/:druh/:id", (req: Request, res: Response) => {
     void vyzadujPrihlaseni(req, res, () => {
       void (async (): Promise<void> => {
-        const parametry = ctiParametry(req);
+        const parametry = ctiParametryZpravy(req);
         if (parametry === null) {
           posliChybu(res, "NENALEZENO", "Zpráva nenalezena.");
           return;
@@ -63,7 +64,7 @@ export function registrujAkceZprav(app: Express): void {
         const uzivatel = (req as AutentizovanyRequest).uzivatel;
         try {
           const db = getDb();
-          const radek = await nactiCitelnou(db, parametry.druh, parametry.id, uzivatel);
+          const radek = await nactiCitelnouZpravu(db, parametry.druh, parametry.id, uzivatel);
           if (radek === null || radek.smazanoAt !== null) {
             posliChybu(res, "NENALEZENO", "Zpráva nenalezena.");
             return;
@@ -75,6 +76,11 @@ export function registrujAkceZprav(app: Express): void {
           });
           if (duvod !== null) {
             posliChybu(res, "ZAKAZANO", duvod);
+            return;
+          }
+          // Changing the question would change what people have voted for.
+          if ((await nactiAnkety(db, parametry.druh, [radek.id], null)).size > 0) {
+            posliChybu(res, "ZAKAZANO", "Anketu upravit nejde.");
             return;
           }
           const ted = new Date();
@@ -98,7 +104,7 @@ export function registrujAkceZprav(app: Express): void {
   app.post("/api/diskuze/zprava/:druh/:id/skryt", (req: Request, res: Response) => {
     void vyzadujPrihlaseni(req, res, () => {
       void (async (): Promise<void> => {
-        const parametry = ctiParametry(req);
+        const parametry = ctiParametryZpravy(req);
         if (parametry === null) {
           posliChybu(res, "NENALEZENO", "Zpráva nenalezena.");
           return;
@@ -106,7 +112,7 @@ export function registrujAkceZprav(app: Express): void {
         const uzivatel = (req as AutentizovanyRequest).uzivatel;
         try {
           const db = getDb();
-          const radek = await nactiCitelnou(db, parametry.druh, parametry.id, uzivatel);
+          const radek = await nactiCitelnouZpravu(db, parametry.druh, parametry.id, uzivatel);
           if (radek === null) {
             posliChybu(res, "NENALEZENO", "Zpráva nenalezena.");
             return;

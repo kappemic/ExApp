@@ -9,6 +9,7 @@ import { randomUUID } from "node:crypto";
 import type { Plugin } from "vite";
 import { roleKoduNeboClen } from "../src/config/roles.ts";
 import type { PravoSkupiny } from "../src/lib/skupiny-pristup.ts";
+import { sMymHlasem, type ApiAnketa, type NovaAnketa } from "../src/shared/api-typy/anketa.ts";
 import type { ApiZpravaPriloha } from "../src/shared/api-types.ts";
 import {
   ALBA,
@@ -261,6 +262,31 @@ async function obsluz(req: IncomingMessage, res: ServerResponse, url: URL): Prom
     NAHRANE.set(id, { typ: soubor.type || "application/octet-stream", data: Buffer.from(await soubor.arrayBuffer()) });
     prilohy.push({ id, nazev: soubor.name, bajty: soubor.size, contentType: soubor.type, jeObrazek: soubor.type.startsWith("image/") });
   }
+  const nova = telo["anketa"] as NovaAnketa | undefined;
+  const anketa: ApiAnketa | null =
+    nova === undefined
+      ? null
+      : {
+          moznosti: nova.moznosti.map((moznost) => ({ text: moznost, hlasu: 0, kdo: [] })),
+          vicOdpovedi: nova.vicOdpovedi,
+          konec: nova.trvaniHodin === null ? null : new Date(Date.now() + nova.trvaniHodin * 3_600_000).toISOString(),
+          hlasujicich: 0,
+          moje: [],
+        };
+  const hlas = /^\/api\/diskuze\/zprava\/[^/]+\/([^/]+)\/hlas$/.exec(cesta);
+  if (metoda === "POST" && hlas) {
+    const zprava = [...ZPRAVY.values()].flat().find((z) => z.id === hlas[1]);
+    if (zprava?.anketa === undefined || zprava.anketa === null) return chyba(res, 404, "Anketa nenalezena.");
+    zprava.anketa = sMymHlasem(zprava.anketa, telo["moznosti"] as number[]);
+    zprava.anketa.moznosti = zprava.anketa.moznosti.map((moznost, index) => ({
+      ...moznost,
+      kdo: [
+        ...moznost.kdo.filter((clovek) => clovek.id !== JA.id),
+        ...((telo["moznosti"] as number[]).includes(index) ? [{ id: JA.id, jmeno: `${JA.jmeno} ${JA.prijmeni ?? ""}`.trim(), avatarUrl: null }] : []),
+      ],
+    }));
+    return posli(res, 200, { anketa: zprava.anketa });
+  }
   const novaZprava = (klic: string, channel: string, expeditionId: string | null): unknown => {
     citac += 1;
     const zprava = {
@@ -273,6 +299,7 @@ async function obsluz(req: IncomingMessage, res: ServerResponse, url: URL): Prom
       text,
       prilohy,
       createdAt: new Date().toISOString(),
+      anketa,
     };
     const seznam = ZPRAVY.get(klic) ?? [];
     seznam.push(zprava as never);

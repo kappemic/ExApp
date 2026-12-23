@@ -150,6 +150,7 @@ export function vlaknaSeLisi(
       (a.smazana === true) !== (b.smazana === true) ||
       (a.upravenoAt ?? null) !== (b.upravenoAt ?? null) ||
       a.prilohy.length !== b.prilohy.length ||
+      JSON.stringify(a.anketa ?? null) !== JSON.stringify(b.anketa ?? null) ||
       (a.odpovedNa?.id ?? null) !== (b.odpovedNa?.id ?? null) ||
       (a.odpovedNa?.smazana ?? false) !== (b.odpovedNa?.smazana ?? false) ||
       (a.odpovedNa?.text ?? "") !== (b.odpovedNa?.text ?? "")

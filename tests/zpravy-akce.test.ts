@@ -46,7 +46,7 @@ function akce(cile: ApiZprava[], kontext: Partial<KontextAkci> = {}): string[] {
 
 describe("akceProZpravu", () => {
   it("vlastní čerstvá zpráva nabídne všechno kromě Napsat autorovi", () => {
-    expect(akce([zprava()])).toEqual(["odpovedet", "kopirovat", "preposlat", "upravit", "smazatUMe", "smazatUVsech"]);
+    expect(akce([zprava()])).toEqual(["odpovedet", "kopirovat", "preposlat", "videli", "upravit", "smazatUMe", "smazatUVsech"]);
   });
 
   it("člen po hodině už nesmaže u všech ani neupraví", () => {
@@ -73,6 +73,12 @@ describe("akceProZpravu", () => {
     const cizi = zprava({ autorId: ON });
     expect(akce([cizi], { jeSoukrome: true })).not.toContain("napsat");
     expect(akce([cizi], { smiPsat: false })).not.toContain("odpovedet");
+  });
+
+  it("Kdo to viděl je jen u vlastních zpráv ve společném chatu", () => {
+    expect(akce([zprava()])).toContain("videli");
+    expect(akce([zprava()], { jeSoukrome: true })).not.toContain("videli");
+    expect(akce([zprava({ autorId: ON })])).not.toContain("videli");
   });
 
   it("smazaná zpráva nabídne jen Smazat u mě, odesílaná ani nepřihlášený nic", () => {

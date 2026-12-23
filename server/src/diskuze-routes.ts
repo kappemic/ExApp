@@ -49,6 +49,7 @@ import {
 } from "./chyby";
 import { oznameSoukromou, oznameZminky } from "./push";
 import { textSeJmeny } from "./zminky-jmena";
+import { ctiAnketu } from "./ankety";
 import { KLIC_DORUCENI, oznacDorucene } from "./stav-zprav";
 import { oznamStavKonverzace, oznamZmenuKonverzace } from "./zive-udalosti";
 import {
@@ -325,6 +326,11 @@ export function registrujDiskuzi(app: Express): void {
             text = nactene.data.text;
             soubory = nactene.data.soubory;
           }
+          const anketa = ctiAnketu(nactene, text);
+          if (!anketa.ok) {
+            posliChybu(res, "VALIDATION_ERROR", anketa.chyba, { anketa: [anketa.chyba] });
+            return;
+          }
           const id = ctiIdVypravy(req);
           if (id.length === 0) {
             posliChybu(res, "NENALEZENO", "Výprava nenalezena.");
@@ -394,6 +400,7 @@ export function registrujDiskuzi(app: Express): void {
                   .returning();
                 return vlozene[0];
               },
+              anketa.data,
             );
             const mapa = await nactiMapuPriloh(db, "zprava", [nove.id]);
             const api = toApiZprava(nove, autorProfil, mapa.get(nove.id) ?? []);
@@ -657,6 +664,11 @@ export function registrujDiskuzi(app: Express): void {
             }
             text = overeni.data.text;
           }
+          const anketa = ctiAnketu(nactene, text);
+          if (!anketa.ok) {
+            posliChybu(res, "VALIDATION_ERROR", anketa.chyba, { anketa: [anketa.chyba] });
+            return;
+          }
           const kanal: KanalDiskuze = kanalSurovy;
           const uzivatel = (req as AutentizovanyRequest).uzivatel;
           // Kdo píše do Důležitých, nastavuje hlavní admin (opravneni.ts).
@@ -721,6 +733,7 @@ export function registrujDiskuzi(app: Express): void {
                   .returning();
                 return vlozene[0];
               },
+              anketa.data,
             );
             const mapa = await nactiMapuPriloh(db, "zprava", [nove.id]);
             const api = toApiZprava(nove, autorProfil, mapa.get(nove.id) ?? []);
@@ -743,7 +756,7 @@ export function registrujDiskuzi(app: Express): void {
             }
             if (kanal === "dulezite") {
               // Fail-open: až po odpovědi klientovi, chyba Discordu request neshodí.
-              void textSeJmeny(text).then((sJmeny) =>
+              void textSeJmeny(anketa.data === null ? text : `Anketa: ${text}`).then((sJmeny) =>
                 oznamNaDiscord(
                   db,
                   "dulezite",
@@ -836,6 +849,11 @@ export function registrujDiskuzi(app: Express): void {
             }
             text = overeni.data.text;
           }
+          const anketa = ctiAnketu(nactene, text);
+          if (!anketa.ok) {
+            posliChybu(res, "VALIDATION_ERROR", anketa.chyba, { anketa: [anketa.chyba] });
+            return;
+          }
           try {
             const db = getDb();
             const profily = await nactiProfily(db, [ja, partnerId]);
@@ -868,6 +886,7 @@ export function registrujDiskuzi(app: Express): void {
                   .returning();
                 return vlozene[0];
               },
+              anketa.data,
             );
             const vlakno = await nactiVlaknoSoukrome(db, klic, ja);
             const zprava = vlakno?.find((polozka) => polozka.id === radek.id) ?? null;
@@ -880,7 +899,7 @@ export function registrujDiskuzi(app: Express): void {
             void oznameSoukromou({
               partnerId,
               autorJmeno: jmeno,
-              text,
+              text: anketa.data === null ? text : `Anketa: ${text}`,
               klic,
             });
           } catch (chyba: unknown) {

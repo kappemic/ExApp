@@ -1,5 +1,6 @@
 import type { AuthRole } from "./spolecne";
 import type { ExpediceMetoda } from "./expedice";
+import { jeApiAnketa, type ApiAnketa } from "./anketa";
 
 /**
  * Discussion and conversation contracts.
@@ -111,6 +112,8 @@ export interface ApiZprava {
   upravenoAt?: string | null;
   /** Citovaná zpráva, na kterou tahle odpovídá. Chybí / null = bez citace. */
   odpovedNa?: ApiCitace | null;
+  /** Anketa. Otázka je `text`. Chybí / null = obyčejná zpráva. */
+  anketa?: ApiAnketa | null;
 }
 
 /** Krátký náhled citované zprávy (text oříznutý na 140 znaků). */
@@ -287,6 +290,8 @@ export function jeApiZprava(hodnota: unknown): hodnota is ApiZprava {
   for (const polozka of prilohy) {
     if (!jeApiZpravaPriloha(polozka)) return false;
   }
+  const anketa: unknown = zaznam["anketa"];
+  if (anketa !== undefined && anketa !== null && !jeApiAnketa(anketa)) return false;
   if (typeof zaznam["createdAt"] !== "string") return false;
   return true;
 }

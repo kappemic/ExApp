@@ -18,12 +18,14 @@ import {
 import { idZeKliceSkupiny } from "./skupiny-pristup";
 import { urlPrilohyZpravy } from "./prilohy-zpravy";
 import type { PosliZpravuResponse } from "../shared/api-types";
+import type { NovaAnketa } from "../shared/api-typy/anketa";
 import type { NazevIkony } from "../components/Ikona";
 
 export type AkceZpravy =
   | "odpovedet"
   | "kopirovat"
   | "preposlat"
+  | "videli"
   | "upravit"
   | "napsat"
   | "smazatUMe"
@@ -49,7 +51,7 @@ export interface KontextAkci {
   bezLimitu: boolean;
   /** The thread accepts new messages from this account (reply, forward target). */
   smiPsat: boolean;
-  /** Private chat: "Napsat autorovi" would open this same thread. */
+  /** Private chat: no "Napsat autorovi" (this same thread) and no list of readers. */
   jeSoukrome: boolean;
   ted: Date;
 }
@@ -73,9 +75,11 @@ export function akceProZpravu(cile: readonly ApiZprava[], kontext: KontextAkci):
     polozky.push({ akce: "kopirovat", popisek: "Kopírovat text", ikona: "copy" });
   }
   polozky.push({ akce: "preposlat", popisek: "Přeposlat", ikona: "forward" });
+  if (jeMoje && !kontext.jeSoukrome) polozky.push({ akce: "videli", popisek: "Kdo to viděl", ikona: "check-check" });
   if (
     cile.length === 1 &&
     hlavni.text.trim().length > 0 &&
+    (hlavni.anketa ?? null) === null &&
     smiUpravitZpravu({ jeAutor: jeMoje, bezLimitu: kontext.bezLimitu, createdAt: hlavni.createdAt, ted: kontext.ted })
   ) {
     polozky.push({ akce: "upravit", popisek: "Upravit", ikona: "pencil" });
@@ -99,7 +103,7 @@ export function akceProZpravu(cile: readonly ApiZprava[], kontext: KontextAkci):
 
 /** Local tombstone after "delete for everyone". */
 export function naSmazanou(zprava: ApiZprava): ApiZprava {
-  return { ...zprava, text: "", prilohy: [], smazana: true, upravenoAt: null, odpovedNa: null };
+  return { ...zprava, text: "", prilohy: [], smazana: true, upravenoAt: null, odpovedNa: null, anketa: null };
 }
 
 export function nahradZpravy(
@@ -123,7 +127,9 @@ export function citaceZeZpravy(zprava: ApiZprava): ApiCitace {
 
 export function textKeKopirovani(cile: readonly ApiZprava[]): string {
   return cile
-    .map((zprava) => zprava.text.trim())
+    .map((zprava) =>
+      [zprava.text.trim(), ...(zprava.anketa?.moznosti ?? []).map((moznost) => `• ${moznost.text}`)].join("\n"),
+    )
     .filter((text) => text.length > 0)
     .join("\n\n");
 }
@@ -170,11 +176,12 @@ export function odesliDoKonverzace(
   text: string,
   soubory: readonly File[],
   odpovedNaId?: string,
+  anketa?: NovaAnketa,
 ): Promise<DiskuzeVysledek<PosliZpravuResponse>> {
   if (konverzace.channel === "skupina") {
     const idSkupiny = idZeKliceSkupiny(konverzace.key);
     if (idSkupiny === null) return Promise.resolve({ ok: false, chyba: "Zprávu se nepodařilo odeslat." });
-    return posliSkupinaZpravu(idSkupiny, text, soubory, odpovedNaId);
+    return posliSkupinaZpravu(idSkupiny, text, soubory, odpovedNaId, anketa);
   }
   if (konverzace.channel === "soukrome") {
     const partnerId =
@@ -182,11 +189,11 @@ export function odesliDoKonverzace(
     if (partnerId === null) {
       return Promise.resolve({ ok: false, chyba: "Soukromou zprávu se nepodařilo odeslat." });
     }
-    return posliSoukromouZpravu(partnerId, text, soubory, odpovedNaId);
+    return posliSoukromouZpravu(partnerId, text, soubory, odpovedNaId, anketa);
   }
   if (konverzace.channel === "general" || konverzace.channel === "dulezite") {
-    return posliGlobalZpravu(konverzace.channel, text, soubory, odpovedNaId);
+    return posliGlobalZpravu(konverzace.channel, text, soubory, odpovedNaId, anketa);
   }
-  if (konverzace.expeditionId !== null) return posliZpravu(konverzace.expeditionId, text, soubory, odpovedNaId);
+  if (konverzace.expeditionId !== null) return posliZpravu(konverzace.expeditionId, text, soubory, odpovedNaId, anketa);
   return Promise.resolve({ ok: false, chyba: "Zprávu se nepodařilo odeslat." });
 }

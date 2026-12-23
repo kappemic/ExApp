@@ -4,12 +4,14 @@ import { zminkyNaJmena } from "../../shared/zminky";
 import type { AkceZpravy, PolozkaAkce } from "../../lib/zpravy-akce";
 import { najdiOdkazy } from "../../shared/odkazy";
 import { useNahledOdkazu } from "../../lib/nahled-odkazu";
+import { usePrejetiZpravy } from "../../hooks/usePrejetiZpravy";
 import { formatCasBubliny, formatCasVlakna } from "../../lib/format-cas";
 import AvatarKruh from "../AvatarKruh";
 import Ikona from "../Ikona";
 import NavigacniRozbalovak from "../Navbar/NavigacniRozbalovak";
 import ZnackaOrganizatora from "../ZnackaOrganizatora";
 import { TlacitkoProfilu } from "../clen/ClenProfil";
+import AnketaZpravy from "./AnketaZpravy";
 import NahledOdkazu from "./NahledOdkazu";
 import PrilohyZpravy from "./PrilohyZpravy";
 import TextZpravy from "./TextZpravy";
@@ -28,6 +30,8 @@ export interface ZpravaBublinaProps {
   /** Items of the three-dot menu (reply, copy, delete…). Empty = no menu. */
   akce?: readonly PolozkaAkce[];
   onAkce?: (akce: AkceZpravy) => void;
+  /** Vote in the poll of this message. Resolves to an error message or null. */
+  onHlas?: (moznosti: number[]) => Promise<string | null>;
   /** Opens the chat lightroom on this image instead of a new tab. */
   onOtevriObrazek?: (prilohaId: string) => void;
   /**
@@ -161,6 +165,7 @@ export default function ZpravaBublina({
   odchazi = false,
   akce = [],
   onAkce,
+  onHlas,
   onOtevriObrazek,
   dalsiZpravy = [],
   skrytHlavicku = false,
@@ -203,11 +208,26 @@ export default function ZpravaBublina({
   const jenKarta =
     odkazy.length === 1 && prvniNahled !== null && prvniNahled !== undefined && /^\S+$/.test(zprava.text.trim());
   const sKartou = odkazy.length > 0 && prvniNahled !== null;
-  const siroka = !jenFotky && (sKartou || prilohyDavky.length > 0);
+  const anketa = smazana ? null : (zprava.anketa ?? null);
+  const siroka = !jenFotky && (sKartou || prilohyDavky.length > 0 || anketa !== null);
   const [menu, setMenu] = useState(false);
   /** The menu opens next to the message itself, from the dots or a tap. */
   const kotvaRef = useRef<HTMLDivElement>(null);
   const teckyRef = useRef<HTMLButtonElement>(null);
+  // Swipes offer what the menu offers: right = reply, left = who has seen it.
+  const spustAkci = (jaka: AkceZpravy): (() => void) | undefined =>
+    maMenu && akce.some((polozka) => polozka.akce === jaka) ? () => onAkce?.(jaka) : undefined;
+  const prejeti = usePrejetiZpravy({ doprava: spustAkci("odpovedet"), doleva: spustAkci("videli") });
+  const znakyPrejeti = maMenu ? (
+    <>
+      <span aria-hidden="true" className="prejeti-znak prejeti-znak-odpoved">
+        <Ikona nazev="reply" className="size-4" />
+      </span>
+      <span aria-hidden="true" className="prejeti-znak prejeti-znak-videli">
+        <Ikona nazev="check-check" className="size-4" />
+      </span>
+    </>
+  ) : null;
   const popisekZpravy: string = smazana
     ? "smazaná zpráva"
     : zprava.text.trim().length > 0
@@ -295,7 +315,7 @@ export default function ZpravaBublina({
     ? `rounded-br-[4px] min-[90rem]:rounded-tr-[4px] ${skrytHlavicku ? "rounded-tr-[6px]" : ""} ${pokracuje ? "min-[90rem]:rounded-br-[6px]" : "min-[90rem]:rounded-br-[14px]"}`
     : `rounded-bl-[4px] min-[90rem]:rounded-tl-[4px] ${skrytHlavicku ? "rounded-tl-[6px]" : ""} ${pokracuje ? "min-[90rem]:rounded-bl-[6px]" : "min-[90rem]:rounded-bl-[14px]"}`;
   /** Plain text: the time fits on its last line instead of a line of its own. */
-  const casVRadku: boolean = !smazana && citace === null && odkazy.length === 0 && prilohyDavky.length === 0;
+  const casVRadku: boolean = !smazana && citace === null && odkazy.length === 0 && prilohyDavky.length === 0 && anketa === null;
 
   const upraveno =
     zprava.upravenoAt !== undefined && zprava.upravenoAt !== null && !smazana ? (
@@ -320,6 +340,9 @@ export default function ZpravaBublina({
           {jeOptimisticka && <span className="sr-only"> (odesílá se…)</span>}
         </p>
       )}
+      {anketa !== null ? (
+        <AnketaZpravy anketa={anketa} naTmavem={svetlyText} onHlas={jeOptimisticka ? undefined : onHlas} />
+      ) : null}
       {zprava.text.length === 0 && jeOptimisticka && <span className="sr-only">odesílá se…</span>}
       {jenKarta ? <span className="sr-only">{zminkyNaJmena(zprava.text, jmena)}</span> : null}
       {odkazy.length > 0 || prilohyDavky.length > 0 ? (
@@ -337,13 +360,15 @@ export default function ZpravaBublina({
     return (
       <li
         id={`zprava-${zprava.id}`}
-        className={`zprava-radek group relative grid motion-safe:transition-[grid-template-rows,opacity] motion-safe:duration-[240ms] motion-safe:ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none ${
+        {...prejeti}
+        className={`prejeti zprava-radek group relative grid motion-safe:transition-[grid-template-rows,opacity] motion-safe:duration-[240ms] motion-safe:ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none ${
           odchazi ? "pointer-events-none grid-rows-[0fr] opacity-0" : "grid-rows-[1fr] opacity-100"
         } ${skrytHlavicku ? "-mt-1.5" : odstup ? "" : ""}`}
         aria-hidden={odchazi ? true : undefined}
       >
+        {znakyPrejeti}
         <div
-          className={`relative flex min-h-0 min-w-0 items-start gap-2.5 ${
+          className={`prejeti-obsah relative flex min-h-0 min-w-0 items-start gap-2.5 ${
             jeOptimisticka ? "opacity-70" : ""
           } ${odchazi ? "-translate-y-1" : ""}`}
         >
@@ -433,13 +458,15 @@ export default function ZpravaBublina({
   return (
     <li
       id={`zprava-${zprava.id}`}
-      className={`grid motion-safe:transition-[grid-template-rows,opacity] motion-safe:duration-[240ms] motion-safe:ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none ${
+      {...prejeti}
+      className={`prejeti grid motion-safe:transition-[grid-template-rows,opacity] motion-safe:duration-[240ms] motion-safe:ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none ${
         odchazi ? "pointer-events-none grid-rows-[0fr] opacity-0" : "grid-rows-[1fr] opacity-100"
       } ${skrytHlavicku ? (zapis ? "mt-1" : "") : odstup ? (zapis ? "mt-3" : "mt-4") : ""}`}
       aria-hidden={odchazi ? true : undefined}
     >
+      {znakyPrejeti}
       <div
-        className={`flex min-h-0 overflow-hidden ${zapis ? "items-start" : "items-end"} motion-safe:transition-transform motion-safe:duration-[240ms] motion-safe:ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none ${
+        className={`prejeti-obsah flex min-h-0 overflow-hidden ${zapis ? "items-start" : "items-end"} motion-safe:transition-transform motion-safe:duration-[240ms] motion-safe:ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none ${
           zapis ? "" : "gap-2 min-[90rem]:gap-[9px]"
         } ${
           zapis || !jeMoje ? "flex-row" : "flex-row-reverse"
