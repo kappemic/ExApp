@@ -208,7 +208,7 @@ export function NavrhPisneForm({
       )}
 
       {stranka ? (
-        <div className="sticky bottom-[calc(76px+env(safe-area-inset-bottom,0px))] z-10 -mx-5 flex gap-2.5 border-t border-linka bg-papir/95 px-5 py-3 backdrop-blur sm:-mx-6 sm:px-6 min-[90rem]:hidden">
+        <div className="sticky bottom-(--spodni-lista) z-10 -mx-5 flex gap-2.5 border-t border-linka bg-papir/95 px-5 py-3 backdrop-blur sm:-mx-6 sm:px-6 min-[90rem]:hidden">
           {onZavrit !== undefined && (
             <button type="button" disabled={odesila} onClick={onZavrit} className={`${TLACITKO_SEKUNDARNI} flex-1`}>
               Zrušit

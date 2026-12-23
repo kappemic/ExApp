@@ -521,3 +521,22 @@ html.nahled-stranka {
     opacity: 1;
   }
 }
+
+/* Místo, které dole zabírá lišta telefonu. S otevřenou klávesnicí lišta zmizí
+   a místo po ní připadne stránce (`html.klavesnice` přidává useKlavesnice). */
+:root {
+  --spodni-lista: calc(76px + env(safe-area-inset-bottom, 0px));
+}
+
+html.klavesnice {
+  --spodni-lista: 0px;
+}
+
+/* visibility, ne display: bublina vybrané záložky si drží změřené místo. */
+html.klavesnice .spodni-lista {
+  visibility: hidden;
+}
+
+html.klavesnice .nad-klavesnici {
+  padding-bottom: 0;
+}

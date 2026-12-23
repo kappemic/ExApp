@@ -850,7 +850,7 @@ export default function ProfileForm({
         className={
           radky
             ? // Na telefonu nad spodní lištou (76 px + safe area), na počítači v toku.
-              "sticky bottom-0 z-10 -mx-1 mt-5 border-t border-linka bg-papir/95 px-1 py-3 backdrop-blur max-[90rem]:bottom-[calc(76px+env(safe-area-inset-bottom,0px))] min-[90rem]:static min-[90rem]:mx-0 min-[90rem]:border-0 min-[90rem]:bg-transparent min-[90rem]:px-0 min-[90rem]:py-0"
+              "sticky bottom-0 z-10 -mx-1 mt-5 border-t border-linka bg-papir/95 px-1 py-3 backdrop-blur max-[90rem]:bottom-(--spodni-lista) min-[90rem]:static min-[90rem]:mx-0 min-[90rem]:border-0 min-[90rem]:bg-transparent min-[90rem]:px-0 min-[90rem]:py-0"
             : "sticky bottom-0 z-10 -mx-1 mt-2 border-t border-linka bg-papir/95 px-1 py-3 backdrop-blur"
         }
         style={radky ? undefined : { paddingBottom: "calc(0.75rem + env(safe-area-inset-bottom, 0px))" }}

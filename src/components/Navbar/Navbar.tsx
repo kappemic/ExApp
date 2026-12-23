@@ -369,7 +369,7 @@ export function MobileBar({ pocetNeprectenych = 0 }: { pocetNeprectenych?: numbe
   return (
     <nav
       aria-label="Spodní navigace"
-      className="pointer-events-none fixed inset-x-0 bottom-0 z-40 px-4 pb-3 pt-2 min-[90rem]:hidden"
+      className="spodni-lista pointer-events-none fixed inset-x-0 bottom-0 z-40 px-4 pb-3 pt-2 min-[90rem]:hidden"
       style={{ paddingBottom: "max(12px, env(safe-area-inset-bottom, 0px))" }}
     >
       <div className="pointer-events-auto relative mx-auto h-14 max-w-[30rem] rounded-[28px] border border-white bg-povrch/70 p-1 shadow-[0_8px_24px_#1c261512] backdrop-blur-md">

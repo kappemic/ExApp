@@ -7,6 +7,7 @@ import StrankaKostra from "./components/StrankaKostra";
 import { ClenProfilProvider } from "./components/clen/ClenProfil";
 import DenikPlocha from "./components/denik/DenikPlocha";
 import Navbar from "./components/Navbar/Navbar";
+import { useKlavesnice } from "./hooks/useKlavesnice";
 import { AuthProvider, useAuth } from "./hooks/useAuth";
 import { KonverzacePrehledProvider } from "./hooks/useKonverzacePrehled";
 import DomuPage from "./pages/DomuPage";
@@ -127,6 +128,7 @@ function AppObsah(): JSX.Element {
   const { pathname } = useLocation();
   const strankaRef = useNabeh<HTMLDivElement>(pathname, "zadna");
   usePosunStranky();
+  useKlavesnice();
   if (isLoading) {
     return (
       <DenikPlocha>
@@ -146,7 +148,7 @@ function AppObsah(): JSX.Element {
             <Navbar />
           </>
         ) : null}
-        <div ref={strankaRef} className={`exapp-vstup w-full min-w-0 flex-1 ${prihlasen ? "pt-(--horni-okraj) pb-[calc(76px+env(safe-area-inset-bottom,0px))] min-[90rem]:pb-8" : ""}`}>
+        <div ref={strankaRef} className={`exapp-vstup w-full min-w-0 flex-1 ${prihlasen ? "pt-(--horni-okraj) pb-(--spodni-lista) min-[90rem]:pb-8" : ""}`}>
           {prihlasen ? <OfflinePruh /> : null}
           <Routes>
             <Route path="/" element={<DomuPage />} />
