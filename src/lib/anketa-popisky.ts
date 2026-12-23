@@ -5,11 +5,10 @@ export function popisekHlasujicich(pocet: number): string {
   return `Hlasovalo ${pocet} lidí`;
 }
 
-/** Names under an option: two of them and the number of the others. */
+/** Names under an option: two at most, otherwise the first and how many others, so it fits one line. */
 export function popisekKdo(jmena: readonly string[]): string {
   if (jmena.length <= 2) return jmena.join(", ");
-  const dalsich = jmena.length - 2;
-  return `${jmena.slice(0, 2).join(", ")} a ${dalsich === 1 ? "1 další" : `další ${dalsich}`}`;
+  return `${jmena[0]} a další ${jmena.length - 1}`;
 }
 
 /** "24. 12. 18:00" in the reader's time zone. */

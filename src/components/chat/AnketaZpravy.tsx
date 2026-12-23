@@ -43,20 +43,18 @@ export default function AnketaZpravy({
   }
 
   const maJmena = anketa.moznosti.some((moznost) => moznost.kdo.length > 0);
-  const souhrn = `${popisekHlasujicich(anketa.hlasujicich)} · ${
-    skoncila && anketa.konec !== null
-      ? `skončila ${formatKonecAnkety(anketa.konec)}`
-      : anketa.konec === null
-        ? "bez konce"
-        : `do ${formatKonecAnkety(anketa.konec)}`
-  }${!skoncila && anketa.vicOdpovedi ? " · víc odpovědí" : ""}`;
+  const konec = anketa.konec === null ? null : formatKonecAnkety(anketa.konec);
+  const pokyn = skoncila
+    ? `Anketa skončila ${konec ?? ""}`.trim()
+    : `${anketa.vicOdpovedi ? "Víc odpovědí" : "Jedna odpověď"} · ${konec === null ? "bez konce" : `do ${konec}`}`;
   const tlumeny = naTmavem ? "text-[#d5dcc6]" : "text-ink-3";
   return (
-    <div className="mt-2 flex w-full min-w-0 flex-col gap-1.5">
+    <div className="flex w-full min-w-0 flex-col">
+      <p className={`text-[12px] leading-4 ${tlumeny}`}>{pokyn}</p>
       <div
         role="group"
         aria-label={anketa.vicOdpovedi ? "Anketa, můžeš vybrat víc možností" : "Anketa, vyber jednu možnost"}
-        className="flex flex-col gap-1.5"
+        className="mt-3 flex flex-col gap-2"
       >
         {anketa.moznosti.map((moznost, index) => {
           const vybrana = anketa.moje.includes(index);
@@ -69,7 +67,7 @@ export default function AnketaZpravy({
               disabled={skoncila || onHlas === undefined}
               aria-label={`${moznost.text}, ${podil} %, hlasů: ${moznost.hlasu}${moznost.kdo.length > 0 ? `, ${popisekKdo(moznost.kdo.map((clovek) => clovek.jmeno))}` : ""}`}
               onClick={() => void hlasuj(index)}
-              className={`bez-prejeti relative flex min-h-11 w-full min-w-0 items-center gap-2 overflow-hidden rounded-xl px-2.5 py-2 text-left text-[13.5px] leading-[18px] [touch-action:manipulation] focus-visible:outline-2 focus-visible:-outline-offset-2 min-[90rem]:min-h-9 min-[90rem]:py-1.5 min-[90rem]:text-[13px] ${
+              className={`bez-prejeti relative flex min-h-11 w-full min-w-0 items-center gap-2.5 overflow-hidden rounded-xl px-3 py-2.5 text-left text-[13.5px] leading-[18px] [touch-action:manipulation] focus-visible:outline-2 focus-visible:-outline-offset-2 min-[90rem]:min-h-9 min-[90rem]:py-2 min-[90rem]:text-[13px] ${
                 naTmavem ? "bg-papir/10 text-papir focus-visible:outline-papir" : "bg-papir text-inkoust focus-visible:outline-smrk"
               }`}
             >
@@ -95,7 +93,7 @@ export default function AnketaZpravy({
               <span className="relative flex min-w-0 flex-1 flex-col" style={{ overflowWrap: "anywhere" }}>
                 <span className="font-medium">{moznost.text}</span>
                 {moznost.kdo.length > 0 ? (
-                  <span className={`text-[12px] leading-4 ${naTmavem ? "text-papir" : "text-mech"}`}>
+                  <span className={`mt-0.5 text-[12px] leading-4 ${naTmavem ? "text-papir" : "text-mech"}`}>
                     {popisekKdo(moznost.kdo.map((clovek) => clovek.jmeno))}
                   </span>
                 ) : null}
@@ -105,18 +103,18 @@ export default function AnketaZpravy({
           );
         })}
       </div>
-      <p className={`text-[11.5px] leading-4 ${tlumeny}`}>{souhrn}</p>
       {maJmena ? (
         <>
           <button
             type="button"
             aria-haspopup="dialog"
             onClick={() => setKdoOtevreno(true)}
-            className={`bez-prejeti -my-1 inline-flex min-h-11 items-center self-start text-[12.5px] font-semibold underline underline-offset-2 [touch-action:manipulation] focus-visible:outline-2 focus-visible:-outline-offset-2 min-[90rem]:min-h-8 ${
+            className={`bez-prejeti -mt-1 -mb-3 inline-flex min-h-11 items-center gap-0.5 self-start text-[12.5px] font-semibold [touch-action:manipulation] focus-visible:outline-2 focus-visible:-outline-offset-2 min-[90rem]:mt-1 min-[90rem]:-mb-1 min-[90rem]:min-h-8 ${
               naTmavem ? "text-papir focus-visible:outline-papir" : "text-smrk focus-visible:outline-smrk"
             }`}
           >
-            Kdo hlasoval
+            {popisekHlasujicich(anketa.hlasujicich)}
+            <Ikona nazev="chevron-right" className="size-3.5" />
           </button>
           {/* The sheet is a portal, but its React events would still reach the message: open its menu or swipe it. */}
           <div
@@ -149,9 +147,11 @@ export default function AnketaZpravy({
             </SpodniSheet>
           </div>
         </>
-      ) : null}
+      ) : (
+        <p className={`mt-2.5 text-[12.5px] leading-4 ${tlumeny}`}>{popisekHlasujicich(anketa.hlasujicich)}</p>
+      )}
       {chyba !== null ? (
-        <p role="alert" className={`text-[12px] font-semibold ${naTmavem ? "text-papir" : "text-akcent"}`}>
+        <p role="alert" className={`mt-1.5 text-[12px] font-semibold ${naTmavem ? "text-papir" : "text-akcent"}`}>
           {chyba}
         </p>
       ) : null}

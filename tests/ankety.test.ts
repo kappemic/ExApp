@@ -54,8 +54,8 @@ describe("hlasování", () => {
     expect(jmena).toEqual([["Čeněk", "Zdeněk"], [], ["Zdeněk"]]);
     expect(anketa.moznosti.every((moznost) => moznost.kdo.length === 0)).toBe(true);
     expect(popisekKdo(["A", "B"])).toBe("A, B");
-    expect(popisekKdo(["A", "B", "C"])).toBe("A, B a 1 další");
-    expect(popisekKdo(["A", "B", "C", "D"])).toBe("A, B a další 2");
+    expect(popisekKdo(["A", "B", "C"])).toBe("A a další 2");
+    expect(popisekKdo(["A", "B", "C", "D"])).toBe("A a další 3");
   });
 
   it("počítá hlasy i lidi", () => {
