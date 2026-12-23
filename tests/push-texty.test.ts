@@ -6,6 +6,7 @@ import {
   teloNoveVypravy,
   teloPrihlaseni,
   teloPripominky,
+  teloSoukrome,
   teloZmenyVypravy,
   teloZminky,
   teloZruseniVypravy,
@@ -27,22 +28,24 @@ describe("push copy", () => {
   it("sign-up shows name and capacity, links to the trip", () => {
     expect(
       teloPrihlaseni({ akce: "prihlaseni", vypravaId: "krk 1", nazev: "Krkonoše", jmeno: "Petr Novák", pocet: 5, kapacita: 12 }),
-    ).toEqual({ title: "Krkonoše", body: "Přihláška: Petr Novák · 5 z 12 míst", url: "/vypravy/krk%201" });
+    ).toEqual({ title: "Krkonoše", body: "Petr Novák · přihláška\nObsazeno 5 z 12", url: "/vypravy/krk%201" });
     expect(
       teloPrihlaseni({ akce: "odhlaseni", vypravaId: "k", nazev: "K", jmeno: " ", pocet: 3, kapacita: 0 }).body,
-    ).toBe("Odhlášení: Člen · 3 přihlášených");
+    ).toBe("Člen · odhlášení\nPřihlášeno 3");
   });
 
   it("new trip, change, cancel and reminder", () => {
     expect(
-      teloNoveVypravy({ id: "a", nazev: "Brdy", datum: "2026-12-12", datumDo: "2026-12-13", sraz: "Smíchov 8:00" }),
-    ).toEqual({ title: "Nová výprava: Brdy", body: "12. 12. 2026 – 13. 12. 2026 · sraz Smíchov 8:00", url: "/vypravy/a" });
+      teloNoveVypravy({ id: "a", nazev: "Brdy", datum: "2026-12-12", datumDo: "2026-12-13", porada: "Jan Novák" }),
+    ).toEqual({ title: "Brdy", body: "Nová výprava · od 12. 12. do 13. 12. 2026\nPořádá: Jan Novák", url: "/vypravy/a" });
     expect(
-      teloZmenyVypravy({ id: "a", nazev: "Brdy", zmeny: [{ pole: "Sraz", puvodne: "x", nove: "Anděl 7:30" }] }).body,
-    ).toBe("Sraz: Anděl 7:30");
-    expect(teloZruseniVypravy({ nazev: "Brdy", datum: "2026-12-12", datumDo: null }).body).toBe(
-      "Brdy (12. 12. 2026) se nekoná.",
-    );
+      teloZmenyVypravy({ id: "a", nazev: "Brdy", zmeny: [{ pole: "Sraz", puvodne: "x", nove: "Anděl 7:30" }] }),
+    ).toEqual({ title: "Brdy", body: "Změna · Sraz: Anděl 7:30", url: "/vypravy/a" });
+    expect(teloZruseniVypravy({ nazev: "Brdy", datum: "2026-12-12", datumDo: null })).toEqual({
+      title: "Brdy",
+      body: "Zrušeno · 12. 12. 2026 se nekoná",
+      url: "/vypravy",
+    });
     expect(teloPripominky({ id: "a", nazev: "Brdy", sraz: "" })).toEqual({
       title: "Zítra: Brdy",
       body: "Zítra se vyráží.",
@@ -52,8 +55,18 @@ describe("push copy", () => {
 
   it("trip discussion mention opens the trip conversation", () => {
     const telo = teloZminky({ kanal: "expedice", autorJmeno: "Eva", text: "@clen  ahoj", vyprava: { id: "brdy", nazev: "Brdy" } });
-    expect(telo).toEqual({ title: "Brdy", body: "Eva: @clen ahoj", url: "/chat?konverzace=expedice%3Abrdy" });
-    expect(teloZminky({ kanal: "dulezite", autorJmeno: "", text: "x" }).title).toBe("Důležité");
+    expect(telo).toEqual({ title: "Eva · Brdy", body: "@clen ahoj", url: "/chat?konverzace=expedice%3Abrdy" });
+    expect(teloZminky({ kanal: "dulezite", autorJmeno: "", text: "x" }).title).toBe("Člen · Důležité");
+    expect(teloZminky({ kanal: "general", autorJmeno: "Eva", text: "x" }).title).toBe("Eva · Obecný");
+  });
+
+  it("private message has only the name on top", () => {
+    expect(teloSoukrome({ autorJmeno: "Jan Novák", text: "Ahoj", klic: "k" })).toEqual({
+      title: "Jan Novák",
+      body: "Ahoj",
+      url: "/chat?konverzace=k",
+    });
+    expect(teloSoukrome({ autorJmeno: "Jan Novák", text: " ", klic: "k" }).body).toBe("📎 Příloha");
   });
 });
 

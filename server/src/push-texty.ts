@@ -1,8 +1,9 @@
 /**
  * Pure push copy and timing. No DB, no env: push.ts does the sending.
+ * The title says who writes or which trip it is, the body carries the content.
  * Texts avoid gendered verbs ("se přihlásil/a"), the app does not know gender.
  */
-import { formatujTerminProDiscord, type ZmenaPoleVypravy } from "./discord";
+import { formatujTerminProDiscord, popisTerminuVypravy, type ZmenaPoleVypravy } from "./discord";
 
 export interface PushTelo {
   title: string;
@@ -47,7 +48,7 @@ export function duvodOdmitnuti(telo: unknown): string | null {
 
 export function nahledTextu(text: string): string {
   const cisty = text.replace(/\s+/g, " ").trim();
-  if (cisty.length === 0) return "Poslal přílohu.";
+  if (cisty.length === 0) return "📎 Příloha";
   if (cisty.length <= 140) return cisty;
   return `${cisty.slice(0, 137)}…`;
 }
@@ -84,8 +85,8 @@ export function prijemciBezAutora(
 }
 
 function obsazenost(pocet: number, kapacita: number): string {
-  if (kapacita <= 0) return `${String(pocet)} přihlášených`;
-  return `${String(pocet)} z ${String(kapacita)} míst`;
+  if (kapacita <= 0) return `Přihlášeno ${String(pocet)}`;
+  return `Obsazeno ${String(pocet)} z ${String(kapacita)}`;
 }
 
 export function teloPrihlaseni(vstup: {
@@ -96,10 +97,10 @@ export function teloPrihlaseni(vstup: {
   pocet: number;
   kapacita: number;
 }): PushTelo {
-  const co = vstup.akce === "prihlaseni" ? "Přihláška" : "Odhlášení";
+  const co = vstup.akce === "prihlaseni" ? "přihláška" : "odhlášení";
   return {
     title: vstup.nazev.trim(),
-    body: `${co}: ${jmenoNeboClen(vstup.jmeno)} · ${obsazenost(vstup.pocet, vstup.kapacita)}`,
+    body: `${jmenoNeboClen(vstup.jmeno)} · ${co}\n${obsazenost(vstup.pocet, vstup.kapacita)}`,
     url: odkazNaVypravuVAplikaci(vstup.vypravaId),
   };
 }
@@ -109,13 +110,13 @@ export function teloNoveVypravy(vstup: {
   nazev: string;
   datum: string;
   datumDo: string | null;
-  sraz: string;
+  porada: string;
 }): PushTelo {
-  const casti = [formatujTerminProDiscord(vstup.datum, vstup.datumDo)];
-  if (vstup.sraz.trim().length > 0) casti.push(`sraz ${vstup.sraz.trim()}`);
+  const radky = [`Nová výprava · ${popisTerminuVypravy(vstup.datum, vstup.datumDo)}`];
+  if (vstup.porada.trim().length > 0) radky.push(`Pořádá: ${vstup.porada.trim()}`);
   return {
-    title: `Nová výprava: ${vstup.nazev.trim()}`,
-    body: casti.join(" · "),
+    title: vstup.nazev.trim(),
+    body: radky.join("\n"),
     url: odkazNaVypravuVAplikaci(vstup.id),
   };
 }
@@ -125,10 +126,10 @@ export function teloZmenyVypravy(vstup: {
   nazev: string;
   zmeny: readonly ZmenaPoleVypravy[];
 }): PushTelo {
-  const popis = vstup.zmeny.map((zmena) => `${zmena.pole}: ${zmena.nove}`).join(" · ");
+  const popis = vstup.zmeny.map((zmena) => `${zmena.pole}: ${zmena.nove}`).join("\n");
   return {
-    title: `Změna výpravy: ${vstup.nazev.trim()}`,
-    body: popis.length > 0 ? popis : "Podívej se na detail výpravy.",
+    title: vstup.nazev.trim(),
+    body: `Změna · ${popis.length > 0 ? popis : "podívej se na detail výpravy"}`,
     url: odkazNaVypravuVAplikaci(vstup.id),
   };
 }
@@ -139,8 +140,8 @@ export function teloZruseniVypravy(vstup: {
   datumDo: string | null;
 }): PushTelo {
   return {
-    title: "Výprava zrušena",
-    body: `${vstup.nazev.trim()} (${formatujTerminProDiscord(vstup.datum, vstup.datumDo)}) se nekoná.`,
+    title: vstup.nazev.trim(),
+    body: `Zrušeno · ${formatujTerminProDiscord(vstup.datum, vstup.datumDo)} se nekoná`,
     url: "/vypravy",
   };
 }
@@ -154,22 +155,32 @@ export function teloPripominky(vstup: { id: string; nazev: string; sraz: string 
   };
 }
 
+/** Only the name on top: that is how a private message differs from a mention. */
+export function teloSoukrome(vstup: { autorJmeno: string; text: string; klic: string }): PushTelo {
+  return {
+    title: jmenoNeboClen(vstup.autorJmeno),
+    body: nahledTextu(vstup.text),
+    url: odkazNaKonverzaci(vstup.klic),
+  };
+}
+
 export function teloZminky(vstup: {
   kanal: "general" | "dulezite" | "expedice";
   autorJmeno: string;
   text: string;
   vyprava?: { id: string; nazev: string };
 }): PushTelo {
-  const body = `${jmenoNeboClen(vstup.autorJmeno)}: ${nahledTextu(vstup.text)}`;
+  const jmeno = jmenoNeboClen(vstup.autorJmeno);
+  const body = nahledTextu(vstup.text);
   if (vstup.kanal === "expedice" && vstup.vyprava !== undefined) {
     return {
-      title: vstup.vyprava.nazev.trim(),
+      title: `${jmeno} · ${vstup.vyprava.nazev.trim()}`,
       body,
       url: odkazNaKonverzaci(`expedice:${vstup.vyprava.id}`),
     };
   }
   return {
-    title: vstup.kanal === "dulezite" ? "Důležité" : "General",
+    title: `${jmeno} · ${vstup.kanal === "dulezite" ? "Důležité" : "Obecný"}`,
     body,
     url: odkazNaKonverzaci(vstup.kanal === "dulezite" ? "dulezite" : "general"),
   };

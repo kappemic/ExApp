@@ -14,13 +14,13 @@ Discord **nebylo ověřeno** — vědomě odloženo, neblokuje diskuzi ani guard
 4. Nastavit `SMOKE_ADMIN_EMAIL` + `SMOKE_ADMIN_HESLO`, spustit
    `npm run smoke:faze5-discord` — očekáváno 6 PASS (včetně `POST
    /api/oznameni` → 201 a `POST /api/expeditions` → 201 s doručením).
-5. V Discord kanálu zkontrolovat embed (titulek „Nová výprava: …", pole
-   Datum/Sraz/Odkaz, barva `0x22c55e`). Odkaz vede na `/vypravy/<id>`, jen
+5. V Discord kanálu zkontrolovat embed (malý řádek „Nová výprava", titulek název
+   s odkazem, pod ním termín, kdo pořádá a popis, barva `0x22c55e`). Odkaz vede na `/vypravy/<id>`, jen
    když server zná veřejnou adresu (https v `CLIENT_URL` nebo
-   `RAILWAY_PUBLIC_DOMAIN`), lokálně je tam pomlčka.
+   `RAILWAY_PUBLIC_DOMAIN`), lokálně titulek odkaz nemá.
 5b. Změnit testovací výpravě datum nebo sraz (`PATCH`) → oranžový embed
-   „Změna výpravy: …" s polem za každou změnu. Smazat ji (`DELETE`) →
-   červený embed „Zrušená výprava: …". Proběhlé a minulé výpravy se nehlásí.
+   „Změna výpravy" s řádkem za každou změnu. Smazat ji (`DELETE`) →
+   červený embed „Zrušená výprava". Proběhlé a minulé výpravy se nehlásí.
 5c. Migrace `0028_discord_nastaveni` (tabulka přepínačů):
    `npx tsx scripts/migrace-0028-discord-nastaveni.ts`. Bez ní se posílá
    všechno a uložení přepínačů v Nastavení skončí chybou.

@@ -555,12 +555,14 @@ export function registrujVypravy(app: Express): void {
             const telo: VytvoritExpediciResponse = { expedice: api };
             res.status(201).json(telo);
             // Push na zařízení nezávisí na přepínači Discordu.
+            // Kdo výpravu založil, ten ji pořádá (organizatorId výše).
+            const porada = await jmenoProDiscord(db, ucetId);
             void oznamNovouVypravu({
               id,
               nazev: vstup.nazev,
               datum: vstup.datum,
               datumDo: vstup.datumDo,
-              sraz: vstup.sraz,
+              porada,
               autorId: ucetId,
             });
             // Discord až PO odpovědi — fail-open, mrtvý Discord nikdy
@@ -573,7 +575,7 @@ export function registrujVypravy(app: Express): void {
                   nazev: vstup.nazev,
                   datum: vstup.datum,
                   datumDo: vstup.datumDo,
-                  sraz: vstup.sraz,
+                  porada,
                   popis: vstup.popis,
                   kapacitaCelkem: vstup.kapacitaCelkem,
                   odkaz: odkazNaVypravu(id, ctiVerejnouAdresuAplikace()),

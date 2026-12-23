@@ -19,12 +19,11 @@ import { ctiEnv } from "./prostredi";
 import {
   duvodOdmitnuti,
   jeCasNaPripominku,
-  nahledTextu,
-  odkazNaKonverzaci,
   prijemciBezAutora,
   teloNoveVypravy,
   teloPrihlaseni,
   teloPripominky,
+  teloSoukrome,
   teloZmenyVypravy,
   teloZminky,
   teloZruseniVypravy,
@@ -249,12 +248,8 @@ export async function oznameSoukromou(vstup: {
   klic: string;
 }): Promise<void> {
   await bezpecne(async () => {
-    const autor = vstup.autorJmeno.trim().length > 0 ? vstup.autorJmeno.trim() : "Člen";
-    await odesli([vstup.partnerId], {
-      title: "Soukromá zpráva",
-      body: `${autor}: ${nahledTextu(await textSeJmeny(vstup.text))}`,
-      url: odkazNaKonverzaci(vstup.klic),
-    });
+    const text = await textSeJmeny(vstup.text);
+    await odesli([vstup.partnerId], teloSoukrome({ autorJmeno: vstup.autorJmeno, text, klic: vstup.klic }));
   });
 }
 
@@ -288,7 +283,8 @@ export async function oznamNovouVypravu(vstup: {
   nazev: string;
   datum: string;
   datumDo: string | null;
-  sraz: string;
+  /** Organiser name shown in the notification. */
+  porada: string;
   autorId: string;
 }): Promise<void> {
   await bezpecne(async () => {

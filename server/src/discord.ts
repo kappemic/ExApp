@@ -10,8 +10,9 @@ import type {
  * Embedy přes příchozí webhook Discordu: nová výprava, změna názvu,
  * termínu nebo srazu, zrušená výprava a oznámení (to skládá route).
  * Čisté funkce bez DB:
- * - `sestav*` — složí embed (titulek s odkazem, popis, barva, pole),
- *   vše ořezané a nikdy prázdné.
+ * - `sestav*` — složí embed, vše ořezané a nikdy prázdné. Pořadí je
+ *   všude stejné: malý řádek s druhem zprávy, titulek s výpravou nebo
+ *   člověkem (s odkazem), pod ním nejdřív to podstatné a pak zbytek.
  * - `posliDiscordEmbed` — fire-and-forget POST s timeoutem; chyby se
  *   spolknou, aby nikdy neblokovaly request aplikace (funkce nikdy
  *   nevyhodí výjimku, jen se tiše vrátí).
@@ -34,21 +35,15 @@ const PREDPONY_WEBHOOKU: readonly string[] = [
 
 const MAX_DELKA_TITULKU = 256;
 const MAX_DELKA_POPISU = 4096;
-const MAX_DELKA_POLE = 1024;
-
-/** Pole embedu (Discord-ish tvar: jméno / hodnota / volitelně vedle sebe). */
-export interface DiscordEmbedField {
-  name: string;
-  value: string;
-  inline?: boolean;
-}
+const MAX_DELKA_RADKU = 1024;
 
 /** Minimální embed pro webhook (jen pole, která opravdu posíláme). */
 export interface DiscordEmbed {
   title: string;
   description: string;
   color: number;
-  fields: DiscordEmbedField[];
+  /** Malý řádek nad titulkem: druh zprávy. */
+  author?: { name: string };
   /** Odkaz z titulku (celý titulek je pak klikací). */
   url?: string;
   /** ISO čas, Discord ho ukáže v patičce. */
@@ -79,10 +74,11 @@ export interface NovaVypravaProDiscord {
   nazev: string;
   datum: string;
   datumDo?: string | null;
-  sraz: string;
+  /** Jméno organizátora; chybí-li, řádek Pořádá se vynechá. */
+  porada?: string;
   popis?: string;
   odkaz?: string;
-  /** 0 = bez omezení; chybí-li, pole Míst se vynechá. */
+  /** 0 = bez omezení; chybí-li, řádek Míst se vynechá. */
   kapacitaCelkem?: number;
 }
 
@@ -135,10 +131,18 @@ export function pocetDniVypravy(datum: string, datumDo?: string | null): number 
   return Math.round((konec - od) / 86_400_000) + 1;
 }
 
-/** "2 dny", "5 dní". */
-export function popisDni(pocet: number): string {
-  if (pocet >= 2 && pocet <= 4) return `${String(pocet)} dny`;
-  return `${String(pocet)} dní`;
+/**
+ * Termín nové výpravy slovy odkud dokud: "8. 1. 2027", nebo
+ * "od 8. 1. do 10. 1. 2027". Rok u začátku jen když se liší.
+ */
+export function popisTerminuVypravy(datum: string, datumDo?: string | null): string {
+  const dni = pocetDniVypravy(datum, datumDo);
+  const od = formatujDatumProDiscord(datum);
+  if (dni <= 1) return od;
+  const konec = formatujDatumProDiscord(datumDo ?? "");
+  const rok = konec.slice(-5);
+  const zacatek = od.endsWith(rok) ? od.slice(0, -rok.length) : od;
+  return `od ${zacatek} do ${konec}`;
 }
 
 /**
@@ -263,64 +267,51 @@ function sOdkazem(embed: DiscordEmbed, odkaz: string | undefined): DiscordEmbed 
 }
 
 /**
- * Složí embed o nové výpravě. Vstupy ořeže; chybějící popis nahradí
- * pozvánkou (Discord nesmí dostat prázdné value). Odkaz je v titulku.
+ * Složí embed o nové výpravě: odkdy dokdy, kdo pořádá a místa, až pod nimi popis.
+ * Sraz tu není, je v detailu za odkazem.
+ * Dlouhý popis tak nikdy neodsune to, podle čeho se lidé rozhodují.
  */
 export function sestavEmbedNovaVyprava(
   vstup: NovaVypravaProDiscord,
 ): DiscordEmbed {
-  const nazev = neprazdny(vstup.nazev, "Nová výprava");
-  const dni = pocetDniVypravy(vstup.datum, vstup.datumDo);
-  const termin = formatujTerminProDiscord(vstup.datum, vstup.datumDo);
-  const datum = neprazdny(dni > 1 ? `${termin} (${popisDni(dni)})` : termin, "—");
-  const sraz = neprazdny(vstup.sraz, "—");
-  const popisVstup = (vstup.popis ?? "").trim();
-  const popis =
-    popisVstup.length > 0
-      ? orizni(popisVstup, MAX_DELKA_POPISU)
-      : `Nová výprava „${nazev}“ — přihlas se v aplikaci.`;
-  const fields: DiscordEmbedField[] = [
-    { name: "Datum", value: orizni(datum, MAX_DELKA_POLE), inline: true },
-    { name: "Sraz", value: orizni(sraz, MAX_DELKA_POLE), inline: true },
-  ];
+  const termin = neprazdny(popisTerminuVypravy(vstup.datum, vstup.datumDo), "—");
+  const radky = [`**${orizni(`${termin.charAt(0).toUpperCase()}${termin.slice(1)}`, MAX_DELKA_RADKU)}**`];
+  const porada = (vstup.porada ?? "").trim();
+  if (porada.length > 0) radky.push(`Pořádá: ${orizni(porada, MAX_DELKA_RADKU)}`);
   if (vstup.kapacitaCelkem !== undefined) {
-    fields.push({
-      name: "Míst",
-      value: vstup.kapacitaCelkem > 0 ? String(vstup.kapacitaCelkem) : "bez omezení",
-      inline: true,
-    });
+    radky.push(`Míst: ${vstup.kapacitaCelkem > 0 ? String(vstup.kapacitaCelkem) : "bez omezení"}`);
   }
+  const popis = neprazdny(vstup.popis ?? "", "Přihlas se v aplikaci.");
+  const zaklad = `${radky.join("\n")}\n\n`;
   return sOdkazem(
     {
-      title: orizni(`Nová výprava: ${nazev}`, MAX_DELKA_TITULKU),
-      description: popis,
+      author: { name: "Nová výprava" },
+      title: orizni(neprazdny(vstup.nazev, "Výprava"), MAX_DELKA_TITULKU),
+      description: `${zaklad}${orizni(popis, MAX_DELKA_POPISU - zaklad.length)}`,
       color: DISCORD_BARVA_NOVA_VYPRAVA,
-      fields,
     },
     vstup.odkaz,
   );
 }
 
-/** Embed o změně názvu, termínu nebo srazu. Každá změna je jedno pole. */
+/** Embed o změně názvu, termínu nebo srazu. Každá změna je jeden řádek. */
 export function sestavEmbedZmenaVypravy(vstup: {
   nazev: string;
   zmeny: readonly ZmenaPoleVypravy[];
   odkaz?: string;
 }): DiscordEmbed {
-  const nazev = neprazdny(vstup.nazev, "Výprava");
-  const fields: DiscordEmbedField[] = vstup.zmeny.map((zmena) => ({
-    name: zmena.pole,
-    value: orizni(
-      `~~${neprazdny(zmena.puvodne, "—")}~~ → **${neprazdny(zmena.nove, "—")}**`,
-      MAX_DELKA_POLE,
+  const radky = vstup.zmeny.map((zmena) =>
+    orizni(
+      `${zmena.pole}: ~~${neprazdny(zmena.puvodne, "—")}~~ → **${neprazdny(zmena.nove, "—")}**`,
+      MAX_DELKA_RADKU,
     ),
-  }));
+  );
   return sOdkazem(
     {
-      title: orizni(`Změna výpravy: ${nazev}`, MAX_DELKA_TITULKU),
-      description: "Zkontroluj, jestli ti nový plán pořád sedí.",
+      author: { name: "Změna výpravy" },
+      title: orizni(neprazdny(vstup.nazev, "Výprava"), MAX_DELKA_TITULKU),
+      description: neprazdny(radky.join("\n"), "Podívej se na detail výpravy."),
       color: DISCORD_BARVA_ZMENA_VYPRAVY,
-      fields,
     },
     vstup.odkaz,
   );
@@ -332,17 +323,16 @@ export function sestavEmbedZrusenaVyprava(vstup: {
   datum: string;
   datumDo?: string | null;
 }): DiscordEmbed {
-  const nazev = neprazdny(vstup.nazev, "Výprava");
-  const termin = neprazdny(formatujTerminProDiscord(vstup.datum, vstup.datumDo), "—");
+  const termin = formatujTerminProDiscord(vstup.datum, vstup.datumDo);
   return {
-    title: orizni(`Zrušená výprava: ${nazev}`, MAX_DELKA_TITULKU),
-    description: `Výprava „${nazev}“ se nekoná.`,
+    author: { name: "Zrušená výprava" },
+    title: orizni(neprazdny(vstup.nazev, "Výprava"), MAX_DELKA_TITULKU),
+    description: termin.length > 0 ? `**${termin}** se nekoná.` : "Výprava se nekoná.",
     color: DISCORD_BARVA_ZRUSENA_VYPRAVA,
-    fields: [{ name: "Datum", value: orizni(termin, MAX_DELKA_POLE), inline: true }],
   };
 }
 
-/** Ruční oznámení. Autor jde do patičky, aby bylo jasné, kdo ho poslal. */
+/** Ruční oznámení. Autor je v malém řádku nahoře, aby bylo jasné, kdo ho poslal. */
 export function sestavEmbedOznameni(vstup: {
   nazev: string;
   text: string;
@@ -350,11 +340,10 @@ export function sestavEmbedOznameni(vstup: {
 }): DiscordEmbed {
   const autor = (vstup.autor ?? "").trim();
   return {
-    title: orizni(`Oznámení: ${neprazdny(vstup.nazev, "Oznámení")}`, MAX_DELKA_TITULKU),
+    author: { name: orizni(autor.length > 0 ? `Oznámení · ${autor}` : "Oznámení", MAX_DELKA_TITULKU) },
+    title: orizni(neprazdny(vstup.nazev, "Oznámení"), MAX_DELKA_TITULKU),
     description: neprazdny(vstup.text, "—").slice(0, MAX_DELKA_POPISU),
     color: DISCORD_BARVA_OZNAMENI,
-    fields: [],
-    ...(autor.length > 0 ? { footer: { text: `${DISCORD_JMENO_ODESILATELE} · ${autor}` } } : {}),
   };
 }
 
@@ -369,7 +358,10 @@ function popisPriloh(pocet: number): string {
   return `${pocet} příloh`;
 }
 
-/** Zpráva z kanálu Důležité v chatu. Přílohy se jen spočítají, soubory nejdou ven. */
+/**
+ * Zpráva z kanálu Důležité v chatu, v titulku je člověk jako u oznámení v telefonu.
+ * Přílohy se jen spočítají, soubory nejdou ven.
+ */
 export function sestavEmbedDulezite(vstup: {
   text: string;
   autor?: string;
@@ -378,16 +370,14 @@ export function sestavEmbedDulezite(vstup: {
 }): DiscordEmbed {
   const autor = (vstup.autor ?? "").trim();
   const pocet = vstup.pocetPriloh ?? 0;
-  const text = vstup.text.trim();
-  const popis =
-    text.length > 0 ? text.slice(0, MAX_DELKA_POPISU) : pocet > 0 ? "Zpráva s přílohou." : "—";
+  const prilohy = pocet > 0 ? `📎 ${popisPriloh(pocet)} v aplikaci` : "";
+  const text = vstup.text.trim().slice(0, MAX_DELKA_POPISU - prilohy.length - 2);
   return sOdkazem(
     {
-      title: "Důležité z chatu",
-      description: popis,
+      author: { name: "Důležité" },
+      title: orizni(neprazdny(autor, "Zpráva z chatu"), MAX_DELKA_TITULKU),
+      description: neprazdny([text, prilohy].filter((cast) => cast.length > 0).join("\n\n"), "—"),
       color: DISCORD_BARVA_DULEZITE,
-      fields: pocet > 0 ? [{ name: "Přílohy", value: `${popisPriloh(pocet)} v aplikaci`, inline: true }] : [],
-      ...(autor.length > 0 ? { footer: { text: `${DISCORD_JMENO_ODESILATELE} · ${autor}` } } : {}),
     },
     vstup.url,
   );
@@ -399,7 +389,6 @@ export function sestavEmbedTest(autor: string): DiscordEmbed {
     title: "Zkušební zpráva z ExApp",
     description: "Napojení na Discord funguje. Tuhle zprávu můžeš smazat.",
     color: DISCORD_BARVA_TEST,
-    fields: [],
     footer: { text: `${DISCORD_JMENO_ODESILATELE} · ${neprazdny(autor, "admin")}` },
   };
 }

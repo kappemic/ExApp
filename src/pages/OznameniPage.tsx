@@ -162,9 +162,10 @@ export default function OznameniPage(): JSX.Element {
                   ExApp <span className="ml-1 rounded-[3px] bg-[#5865f2] px-1 align-middle text-[10px] font-semibold text-white">APP</span>
                 </p>
                 <div className="mt-1 rounded-[4px] border-l-4 border-[#3b82f6] bg-[#2b2d31] px-3 py-2.5">
-                  <p className="break-words font-semibold text-[#f2f3f5]">Oznámení: {nahledNazev}</p>
+                  <p className="break-words text-[12px] font-semibold text-[#f2f3f5]">Oznámení{autor.length > 0 ? ` · ${autor}` : ""}</p>
+                  <p className="mt-1 break-words text-[16px] font-semibold text-[#f2f3f5]">{nahledNazev}</p>
                   <p className="mt-1 whitespace-pre-line break-words">{nahledText}</p>
-                  <p className="mt-2 text-[12px] text-[#949ba4]">ExApp{autor.length > 0 ? ` · ${autor}` : ""}</p>
+                  <p className="mt-2 text-[12px] text-[#949ba4]">ExApp</p>
                 </div>
               </div>
             </div>

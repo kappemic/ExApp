@@ -84,17 +84,17 @@ describe("sestavEmbedDulezite", () => {
       pocetPriloh: 2,
       url: odkazNaChat("https://exapp.example"),
     });
-    expect(embed.title).toBe("Důležité z chatu");
-    expect(embed.description).toBe("Zítra sraz v 8:00");
+    expect(embed.author?.name).toBe("Důležité");
+    expect(embed.title).toBe("Jana");
+    expect(embed.description).toBe("Zítra sraz v 8:00\n\n📎 2 přílohy v aplikaci");
     expect(embed.color).toBe(DISCORD_BARVA_DULEZITE);
     expect(embed.url).toBe("https://exapp.example/chat");
-    expect(embed.footer?.text).toContain("Jana");
-    expect(embed.fields).toEqual([{ name: "Přílohy", value: "2 přílohy v aplikaci", inline: true }]);
   });
 
   it("zpráva jen s přílohou nemá prázdný popis, bez adresy není odkaz", () => {
     const embed = sestavEmbedDulezite({ text: "  ", pocetPriloh: 1 });
-    expect(embed.description).toBe("Zpráva s přílohou.");
+    expect(embed.description).toBe("📎 1 příloha v aplikaci");
+    expect(embed.title).toBe("Zpráva z chatu");
     expect(embed.url).toBeUndefined();
     expect(odkazNaChat(null)).toBeUndefined();
   });
