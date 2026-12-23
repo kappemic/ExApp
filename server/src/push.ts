@@ -16,6 +16,7 @@ import { getDb } from "./db";
 import type { ZmenaPoleVypravy } from "./discord";
 import { ctiEnv } from "./prostredi";
 import {
+  duvodOdmitnuti,
   jeCasNaPripominku,
   nahledTextu,
   normalizujVapidSubject,
@@ -68,6 +69,11 @@ function kodOdpovedi(chyba: unknown): number | null {
   return typeof status === "number" ? status : null;
 }
 
+function duvodChyby(chyba: unknown): string | null {
+  if (typeof chyba !== "object" || chyba === null) return null;
+  return duvodOdmitnuti((chyba as { body?: unknown }).body);
+}
+
 async function odesli(prijemci: readonly string[], telo: PushTelo): Promise<void> {
   if (prijemci.length === 0) return;
   const vapid = ctiVapid();
@@ -101,7 +107,12 @@ async function odesli(prijemci: readonly string[], telo: PushTelo): Promise<void
         }
         // Only the push service host: the full endpoint lets anyone address the device.
         console.warn(
-          JSON.stringify({ event: "push_neodeslan", kod, sluzba: new URL(odber.endpoint).host }),
+          JSON.stringify({
+            event: "push_neodeslan",
+            kod,
+            duvod: duvodChyby(chyba),
+            sluzba: new URL(odber.endpoint).host,
+          }),
         );
       }
     }),
@@ -115,14 +126,14 @@ async function odesli(prijemci: readonly string[], telo: PushTelo): Promise<void
 export async function posliZkousku(
   userId: string,
   endpoint: string,
-): Promise<{ ok: true } | { ok: false; kod: number | null }> {
+): Promise<{ ok: true } | { ok: false; kod: number | null; duvod: string | null }> {
   const vapid = ctiVapid();
-  if (vapid === null) return { ok: false, kod: null };
+  if (vapid === null) return { ok: false, kod: null, duvod: null };
   const [odber] = await getDb()
     .select()
     .from(pushOdbery)
     .where(and(eq(pushOdbery.userId, userId), eq(pushOdbery.endpoint, endpoint)));
-  if (odber === undefined) return { ok: false, kod: null };
+  if (odber === undefined) return { ok: false, kod: null, duvod: null };
   const telo: PushTelo = {
     title: "Oznámení jsou zapnutá",
     body: "Takhle ti přijde zmínka nebo soukromá zpráva.",
@@ -138,10 +149,17 @@ export async function posliZkousku(
     return { ok: true };
   } catch (chyba: unknown) {
     const kod = kodOdpovedi(chyba);
+    const duvod = duvodChyby(chyba);
     console.warn(
-      JSON.stringify({ event: "push_neodeslan", zdroj: "zkouska", kod, sluzba: new URL(odber.endpoint).host }),
+      JSON.stringify({
+        event: "push_neodeslan",
+        zdroj: "zkouska",
+        kod,
+        duvod,
+        sluzba: new URL(odber.endpoint).host,
+      }),
     );
-    return { ok: false, kod };
+    return { ok: false, kod, duvod };
   }
 }
 

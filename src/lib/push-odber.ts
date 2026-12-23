@@ -8,8 +8,20 @@ import { PUSH_KLIC_PATH, PUSH_ODBER_PATH, PUSH_ZKOUSKA_PATH, type PushOdhlaseniR
 
 export type VysledekOdberu = { ok: true } | { ok: false; chyba: string };
 
+/**
+ * The first start from the home screen downloads the whole app (about 2 MB)
+ * before the service worker is ready. On an iPhone that storage is separate
+ * from Safari, so it always starts from zero and a short wait gave up too soon.
+ */
+const CEKANI_NA_SW_MS = 30_000;
+
+/** iPads report themselves as a Mac, only the touch points give them away. */
+export function jeIosZarizeni(userAgent: string, dotyky: number): boolean {
+  return /iPad|iPhone|iPod/.test(userAgent) || (/Macintosh/.test(userAgent) && dotyky > 1);
+}
+
 function jeIphone(): boolean {
-  return /iPad|iPhone|iPod/.test(navigator.userAgent);
+  return jeIosZarizeni(navigator.userAgent, navigator.maxTouchPoints);
 }
 
 function jeSamostatneOkno(): boolean {
@@ -63,7 +75,7 @@ async function registrace(): Promise<ServiceWorkerRegistration> {
   return await Promise.race([
     navigator.serviceWorker.ready,
     new Promise<ServiceWorkerRegistration>((_, reject) => {
-      window.setTimeout(() => reject(new Error("sw")), 4000);
+      window.setTimeout(() => reject(new Error("sw")), CEKANI_NA_SW_MS);
     }),
   ]);
 }
@@ -100,7 +112,10 @@ async function zkusOdber(zaklad: string, endpoint: string): Promise<VysledekOdbe
   });
   const vysledek = await ctiJsonTelo(odpoved);
   if (odpoved.ok && jeRecord(vysledek) && vysledek["odeslano"] === true) return { ok: true };
-  const kod = jeRecord(vysledek) && typeof vysledek["kod"] === "number" ? ` (kód ${String(vysledek["kod"])})` : "";
+  const casti = jeRecord(vysledek)
+    ? [vysledek["kod"], vysledek["duvod"]].filter((c) => typeof c === "number" || typeof c === "string")
+    : [];
+  const kod = casti.length > 0 ? ` (kód ${casti.join(" ")})` : "";
   return { ok: false, chyba: `Zařízení je uložené, ale zkušební oznámení neprošlo${kod}. Dej vědět správci aplikace.` };
 }
 
@@ -127,18 +142,30 @@ export async function maAktivniOdber(): Promise<boolean> {
 }
 
 export async function zapniOznameni(): Promise<VysledekOdberu> {
-  if (!("Notification" in window) || !("serviceWorker" in navigator) || !("PushManager" in window)) {
-    return { ok: false, chyba: "Tenhle prohlížeč oznámení na plochu neumí." };
-  }
+  // Before the feature check: Safari outside the home screen has no push API,
+  // so an iPhone would only read that the browser cannot do it.
   if (jeIphone() && !jeSamostatneOkno()) {
     return {
       ok: false,
-      chyba: "Na iPhonu přidej ExApp na plochu. Oznámení chodí od iOS 16.4 a jen z ikony na ploše.",
+      chyba: "Na iPhonu otevři ExApp v Safari, dej Sdílet a Přidat na plochu. Oznámení pak zapni v aplikaci spuštěné z té ikony.",
+    };
+  }
+  if (!("Notification" in window) || !("serviceWorker" in navigator) || !("PushManager" in window)) {
+    return {
+      ok: false,
+      chyba: jeIphone()
+        ? "Oznámení potřebují iOS 16.4 nebo novější. Aktualizuj telefon v Nastavení."
+        : "Tenhle prohlížeč oznámení na plochu neumí.",
     };
   }
   const povoleni = await Notification.requestPermission();
   if (povoleni !== "granted") {
-    return { ok: false, chyba: "Oznámení jsou v prohlížeči vypnutá." };
+    return {
+      ok: false,
+      chyba: jeIphone()
+        ? "Oznámení jsou v telefonu zakázaná. Povol je v Nastavení > Oznámení > ExApp."
+        : "Oznámení jsou v prohlížeči vypnutá.",
+    };
   }
   const zaklad = apiBase();
   if (zaklad.length === 0) return { ok: false, chyba: "Oznámení se nepodařilo zapnout." };
@@ -148,7 +175,7 @@ export async function zapniOznameni(): Promise<VysledekOdberu> {
   } catch {
     return {
       ok: false,
-      chyba: "Oznámení fungují v nainstalované aplikaci. Tady service worker neběží.",
+      chyba: "Aplikace se ještě nestihla stáhnout do telefonu. Nech ji chvíli otevřenou a zkus to znovu.",
     };
   }
   try {

@@ -13,10 +13,14 @@ export interface PushZkouskaRequest {
   endpoint: string;
 }
 
-/** `kod` is the HTTP status from the push service, null when nothing was sent. */
+/**
+ * `kod` is the HTTP status from the push service, null when nothing was sent.
+ * `duvod` is its reason code (Apple sends e.g. "BadJwtToken"), when it gave one.
+ */
 export interface PushZkouskaResponse {
   odeslano: boolean;
   kod: number | null;
+  duvod?: string | null;
 }
 
 export interface PushVerejnyKlicResponse {

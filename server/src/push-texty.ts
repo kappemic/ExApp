@@ -14,11 +14,21 @@ const CASOVE_PASMO = "Europe/Prague";
 /** Reminders go out from this hour (Prague time) on the day before the trip. */
 export const HODINA_PRIPOMINKY = 17;
 
-/** web-push refuses a bare e-mail, so "a@b.cz" becomes "mailto:a@b.cz". */
+/**
+ * web-push refuses a bare e-mail, so "a@b.cz" becomes "mailto:a@b.cz".
+ * Spaces, quotes and angle brackets go too: "mailto: a@b.cz" passes web-push
+ * and Google, but Apple answers 403 BadJwtToken and iPhones get nothing.
+ */
 export function normalizujVapidSubject(hodnota: string): string {
-  const cista = hodnota.trim();
+  const cista = hodnota.replace(/[\s"'<>]/g, "");
   if (cista.length === 0 || /^(mailto:|https:\/\/)/i.test(cista)) return cista;
   return cista.includes("@") ? `mailto:${cista}` : `https://${cista}`;
+}
+
+/** Reason from the push service, e.g. Apple's {"reason":"BadJwtToken"}. A plain code only, never free text. */
+export function duvodOdmitnuti(telo: unknown): string | null {
+  if (typeof telo !== "string") return null;
+  return /"reason"\s*:\s*"([A-Za-z]{1,40})"/.exec(telo)?.[1] ?? null;
 }
 
 export function nahledTextu(text: string): string {

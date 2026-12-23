@@ -84,6 +84,7 @@ export function registrujPush(app: Express): void {
           const odpoved: PushZkouskaResponse = {
             odeslano: vysledek.ok,
             kod: vysledek.ok ? null : vysledek.kod,
+            duvod: vysledek.ok ? null : vysledek.duvod,
           };
           res.json(odpoved);
         } catch {
