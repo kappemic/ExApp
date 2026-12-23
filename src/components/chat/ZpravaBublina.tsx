@@ -1,5 +1,6 @@
 import { useRef, useState, type JSX } from "react";
 import type { ApiZprava } from "../../lib/diskuze-api";
+import { zminkyNaJmena } from "../../shared/zminky";
 import type { AkceZpravy, PolozkaAkce } from "../../lib/zpravy-akce";
 import { najdiOdkazy } from "../../shared/odkazy";
 import { useNahledOdkazu } from "../../lib/nahled-odkazu";
@@ -191,7 +192,7 @@ export default function ZpravaBublina({
   const popisekZpravy: string = smazana
     ? "smazaná zpráva"
     : zprava.text.trim().length > 0
-      ? Array.from(zprava.text.trim()).slice(0, 40).join("")
+      ? Array.from(zminkyNaJmena(zprava.text, jmena).trim()).slice(0, 40).join("")
       : (zprava.prilohy[0]?.nazev ?? "fotky");
 
   const nabidka = maMenu ? (
@@ -255,7 +256,7 @@ export default function ZpravaBublina({
       <button
         type="button"
         onClick={() => posunNaZpravu(citace.id)}
-        aria-label={`Odpověď na zprávu od ${citace.authorName}: ${citace.smazana ? "zpráva byla smazána" : citace.text}`}
+        aria-label={`Odpověď na zprávu od ${citace.authorName}: ${citace.smazana ? "zpráva byla smazána" : zminkyNaJmena(citace.text, jmena)}`}
         className={`mb-1.5 flex w-full min-w-0 flex-col items-start rounded-[10px] border-l-[3px] px-2.5 py-1.5 text-left [touch-action:manipulation] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-smrk ${
           svetlyText ? "border-papir/60 bg-papir/15 text-papir" : zapis ? "border-pole bg-papir text-mech min-[90rem]:bg-povrch-2" : "border-pole bg-papir/70 text-mech min-[90rem]:bg-povrch"
         }`}
@@ -265,7 +266,7 @@ export default function ZpravaBublina({
           className={`line-clamp-2 max-w-full text-[12.5px] leading-[17px] ${citace.smazana ? "italic opacity-75" : "opacity-90"}`}
           style={{ overflowWrap: "anywhere" }}
         >
-          {citace.smazana ? "Zpráva byla smazána" : citace.text}
+          {citace.smazana ? "Zpráva byla smazána" : zminkyNaJmena(citace.text, jmena)}
         </span>
       </button>
     ) : null;
@@ -294,7 +295,7 @@ export default function ZpravaBublina({
         </p>
       )}
       {zprava.text.length === 0 && jeOptimisticka && <span className="sr-only">odesílá se…</span>}
-      {jenKarta ? <span className="sr-only">{zprava.text}</span> : null}
+      {jenKarta ? <span className="sr-only">{zminkyNaJmena(zprava.text, jmena)}</span> : null}
       {odkazy.length > 0 || prilohyDavky.length > 0 ? (
         <div className={`flex w-full min-w-0 flex-col gap-1.5 ${zprava.text.length > 0 && !jenKarta ? "mt-2" : ""} ${zapis ? "max-w-[360px]" : ""}`}>
           {odkazy.map((url) => (

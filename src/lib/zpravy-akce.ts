@@ -7,6 +7,7 @@ import type { ApiCitace, ApiKonverzace, ApiZprava, DruhZpravy, KanalDiskuze } fr
 import { smiSmazatZpravu, smiUpravitZpravu } from "../shared/mazani-zprav";
 import { klicSoukromehoChatu, partnerSoukromeho } from "../shared/soukromy-klic";
 import { VALIDACE } from "../shared/api-types";
+import { zkratSeZminkami } from "../shared/zminky";
 import {
   posliGlobalZpravu,
   posliSkupinaZpravu,
@@ -115,7 +116,7 @@ export function citaceZeZpravy(zprava: ApiZprava): ApiCitace {
   return {
     id: zprava.id,
     authorName: zprava.authorName,
-    text: cisty.length === 0 ? "Příloha" : cisty.length <= 140 ? cisty : `${cisty.slice(0, 137)}…`,
+    text: cisty.length === 0 ? "Příloha" : zkratSeZminkami(cisty),
     smazana: zprava.smazana === true,
   };
 }

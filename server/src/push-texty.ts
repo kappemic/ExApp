@@ -14,6 +14,13 @@ const CASOVE_PASMO = "Europe/Prague";
 /** Reminders go out from this hour (Prague time) on the day before the trip. */
 export const HODINA_PRIPOMINKY = 17;
 
+/** web-push refuses a bare e-mail, so "a@b.cz" becomes "mailto:a@b.cz". */
+export function normalizujVapidSubject(hodnota: string): string {
+  const cista = hodnota.trim();
+  if (cista.length === 0 || /^(mailto:|https:\/\/)/i.test(cista)) return cista;
+  return cista.includes("@") ? `mailto:${cista}` : `https://${cista}`;
+}
+
 export function nahledTextu(text: string): string {
   const cisty = text.replace(/\s+/g, " ").trim();
   if (cisty.length === 0) return "Poslal přílohu.";

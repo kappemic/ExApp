@@ -18,6 +18,7 @@ import { ctiEnv } from "./prostredi";
 import {
   jeCasNaPripominku,
   nahledTextu,
+  normalizujVapidSubject,
   odkazNaKonverzaci,
   prijemciBezAutora,
   teloNoveVypravy,
@@ -29,6 +30,8 @@ import {
   zitrekVPraze,
   type PushTelo,
 } from "./push-texty";
+
+import { textSeJmeny } from "./zminky-jmena";
 
 export type { PushTelo } from "./push-texty";
 
@@ -50,7 +53,7 @@ interface Vapid {
 function ctiVapid(): Vapid | null {
   const publicKey = ctiEnv("VAPID_PUBLIC_KEY")?.trim() ?? "";
   const privateKey = ctiEnv("VAPID_PRIVATE_KEY")?.trim() ?? "";
-  const subject = ctiEnv("VAPID_SUBJECT")?.trim() ?? "";
+  const subject = normalizujVapidSubject(ctiEnv("VAPID_SUBJECT") ?? "");
   if (publicKey.length === 0 || privateKey.length === 0 || subject.length === 0) return null;
   return { publicKey, privateKey, subject };
 }
@@ -66,8 +69,12 @@ function kodOdpovedi(chyba: unknown): number | null {
 }
 
 async function odesli(prijemci: readonly string[], telo: PushTelo): Promise<void> {
+  if (prijemci.length === 0) return;
   const vapid = ctiVapid();
-  if (vapid === null || prijemci.length === 0) return;
+  if (vapid === null) {
+    console.warn(JSON.stringify({ event: "push_preskocen", duvod: "chybi_vapid" }));
+    return;
+  }
   webpush.setVapidDetails(vapid.subject, vapid.publicKey, vapid.privateKey);
   const db = getDb();
   const odbery = await db
@@ -83,23 +90,69 @@ async function odesli(prijemci: readonly string[], telo: PushTelo): Promise<void
             keys: { p256dh: odber.p256dh, auth: odber.auth },
           },
           JSON.stringify(telo),
-          { TTL: 60 * 60 * 12 },
+          // "normal" may wait until a sleeping Android phone wakes up.
+          { TTL: 60 * 60 * 12, urgency: "high" },
         );
       } catch (chyba: unknown) {
         const kod = kodOdpovedi(chyba);
         if (kod === 404 || kod === 410) {
           await db.delete(pushOdbery).where(eq(pushOdbery.id, odber.id));
+          return;
         }
+        // Only the push service host: the full endpoint lets anyone address the device.
+        console.warn(
+          JSON.stringify({ event: "push_neodeslan", kod, sluzba: new URL(odber.endpoint).host }),
+        );
       }
     }),
   );
 }
 
+/**
+ * Confirmation right after the switch is turned on. Unlike the other sends it
+ * reports the result, so a wrong key shows up at once and not as silence.
+ */
+export async function posliZkousku(
+  userId: string,
+  endpoint: string,
+): Promise<{ ok: true } | { ok: false; kod: number | null }> {
+  const vapid = ctiVapid();
+  if (vapid === null) return { ok: false, kod: null };
+  const [odber] = await getDb()
+    .select()
+    .from(pushOdbery)
+    .where(and(eq(pushOdbery.userId, userId), eq(pushOdbery.endpoint, endpoint)));
+  if (odber === undefined) return { ok: false, kod: null };
+  const telo: PushTelo = {
+    title: "Oznámení jsou zapnutá",
+    body: "Takhle ti přijde zmínka nebo soukromá zpráva.",
+    url: "/chat",
+  };
+  try {
+    webpush.setVapidDetails(vapid.subject, vapid.publicKey, vapid.privateKey);
+    await webpush.sendNotification(
+      { endpoint: odber.endpoint, keys: { p256dh: odber.p256dh, auth: odber.auth } },
+      JSON.stringify(telo),
+      { TTL: 60, urgency: "high" },
+    );
+    return { ok: true };
+  } catch (chyba: unknown) {
+    const kod = kodOdpovedi(chyba);
+    console.warn(
+      JSON.stringify({ event: "push_neodeslan", zdroj: "zkouska", kod, sluzba: new URL(odber.endpoint).host }),
+    );
+    return { ok: false, kod };
+  }
+}
+
 async function bezpecne(akce: () => Promise<void>): Promise<void> {
   try {
     await akce();
-  } catch {
-    /* Push is best effort; the request already succeeded. */
+  } catch (chyba: unknown) {
+    // Push is best effort; the request already succeeded. The name only: messages may hold keys.
+    console.warn(
+      JSON.stringify({ event: "push_selhal", typ: chyba instanceof Error ? chyba.name : "neznama" }),
+    );
   }
 }
 
@@ -151,7 +204,7 @@ export async function oznameZminky(vstup: {
       teloZminky({
         kanal: vstup.kanal,
         autorJmeno: vstup.autorJmeno,
-        text: vstup.text,
+        text: await textSeJmeny(vstup.text),
         ...(vstup.vyprava === undefined ? {} : { vyprava: vstup.vyprava }),
       }),
     );
@@ -169,7 +222,7 @@ export async function oznameSoukromou(vstup: {
     const autor = vstup.autorJmeno.trim().length > 0 ? vstup.autorJmeno.trim() : "Člen";
     await odesli([vstup.partnerId], {
       title: "Soukromá zpráva",
-      body: `${autor}: ${nahledTextu(vstup.text)}`,
+      body: `${autor}: ${nahledTextu(await textSeJmeny(vstup.text))}`,
       url: odkazNaKonverzaci(vstup.klic),
     });
   });

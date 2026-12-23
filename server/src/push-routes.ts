@@ -3,13 +3,13 @@
  */
 import { and, eq } from "drizzle-orm";
 import type { Express, Request, Response } from "express";
-import type { PushOdberResponse, PushVerejnyKlicResponse } from "../../src/shared/api-typy/push";
-import { PUSH_KLIC_PATH, PUSH_ODBER_PATH } from "../../src/shared/api-typy/push";
+import type { PushOdberResponse, PushVerejnyKlicResponse, PushZkouskaResponse } from "../../src/shared/api-typy/push";
+import { PUSH_KLIC_PATH, PUSH_ODBER_PATH, PUSH_ZKOUSKA_PATH } from "../../src/shared/api-typy/push";
 import { pushOdbery } from "../../drizzle/schema/push_odbery";
 import { vyzadujPrihlaseni, type AutentizovanyRequest } from "./auth";
 import { posliChybu, vnitrniChyba } from "./chyby";
 import { getDb } from "./db";
-import { verejnyKlicPush } from "./push";
+import { posliZkousku, verejnyKlicPush } from "./push";
 
 function ctiOdber(telo: unknown): { endpoint: string; p256dh: string; auth: string } | null {
   if (typeof telo !== "object" || telo === null) return null;
@@ -61,6 +61,31 @@ export function registrujPush(app: Express): void {
             });
           const odpoved: PushOdberResponse = { ok: true };
           res.status(201).json(odpoved);
+        } catch {
+          vnitrniChyba(res);
+        }
+      })();
+    });
+  });
+
+  app.post(PUSH_ZKOUSKA_PATH, (req: Request, res: Response) => {
+    void vyzadujPrihlaseni(req, res, () => {
+      void (async (): Promise<void> => {
+        const telo: unknown = req.body;
+        const endpoint =
+          typeof telo === "object" && telo !== null ? (telo as Record<string, unknown>)["endpoint"] : undefined;
+        if (typeof endpoint !== "string" || endpoint.trim().length === 0) {
+          posliChybu(res, "VALIDATION_ERROR", "Chybí zařízení, kam zkoušku poslat.");
+          return;
+        }
+        try {
+          // Only the caller's own saved subscription, never an address from the request.
+          const vysledek = await posliZkousku((req as AutentizovanyRequest).uzivatel.id, endpoint.trim());
+          const odpoved: PushZkouskaResponse = {
+            odeslano: vysledek.ok,
+            kod: vysledek.ok ? null : vysledek.kod,
+          };
+          res.json(odpoved);
         } catch {
           vnitrniChyba(res);
         }

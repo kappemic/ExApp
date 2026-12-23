@@ -9,6 +9,7 @@ import { useNavigate } from "react-router-dom";
 import { useAuth } from "./useAuth";
 import type { ApiZprava, DruhZpravy } from "../shared/api-types";
 import { jeAdminUcet, maVlastniZpravyBezLimitu } from "../shared/mazani-zprav";
+import { zminkyNaJmena } from "../shared/zminky";
 import { skrytZpravu, upravZpravu, type DiskuzeVysledek } from "../lib/diskuze-api";
 import {
   akceProZpravu,
@@ -45,6 +46,8 @@ export interface MoznostiAkciZprav {
   poZmene?: () => void;
   /** Puts text into the composer (edit mode) and focuses it. */
   doComposeru: (text: string) => void;
+  /** Names for mentions in copied, forwarded and previewed text. */
+  jmena?: Readonly<Record<string, string>>;
 }
 
 export interface AkceZprav {
@@ -78,6 +81,7 @@ export function useAkceZprav(moznosti: MoznostiAkciZprav): AkceZprav {
     zapomen,
     poZmene,
     doComposeru,
+    jmena = {},
   } = moznosti;
   const { user, isAdmin } = useAuth();
   const navigate = useNavigate();
@@ -137,7 +141,7 @@ export function useAkceZprav(moznosti: MoznostiAkciZprav): AkceZprav {
         doComposeru(hlavni.text);
         return;
       case "kopirovat": {
-        const text = textKeKopirovani(cile);
+        const text = zminkyNaJmena(textKeKopirovani(cile), jmena);
         if (typeof navigator === "undefined" || navigator.clipboard === undefined) {
           setChyba("Kopírování tu prohlížeč nedovolí.");
           return;
@@ -149,7 +153,7 @@ export function useAkceZprav(moznosti: MoznostiAkciZprav): AkceZprav {
         return;
       }
       case "preposlat":
-        setPreposlat(cile);
+        setPreposlat(cile.map((zprava) => ({ ...zprava, text: zminkyNaJmena(zprava.text, jmena) })));
         return;
       case "napsat": {
         const odkaz = odkazNaSoukromyChat(currentUserId, hlavni.autorId);
@@ -252,7 +256,7 @@ export function useAkceZprav(moznosti: MoznostiAkciZprav): AkceZprav {
         otevreno={smazani !== null}
         druh={smazani?.druh ?? "uMe"}
         pocet={smazani?.cile.length ?? 1}
-        nahled={smazani === null ? "" : textKeKopirovani(smazani.cile)}
+        nahled={smazani === null ? "" : zminkyNaJmena(textKeKopirovani(smazani.cile), jmena)}
         mazeSe={mazeSe}
         chyba={chybaSmazani}
         onZavrit={() => {

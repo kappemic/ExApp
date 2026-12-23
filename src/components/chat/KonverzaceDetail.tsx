@@ -23,6 +23,7 @@ import {
   smazSoukromouZpravu,
   smazZpravu,
 } from "../../lib/diskuze-api";
+import { jmenaPodleId, zminkyNaJmena } from "../../shared/zminky";
 import { nactiCleny } from "../../lib/admin-clenove";
 import { useAkceZprav } from "../../hooks/useAkceZprav";
 import { citaceZeZpravy, druhZKanalu, odesliDoKonverzace } from "../../lib/zpravy-akce";
@@ -262,7 +263,7 @@ export default function KonverzaceDetail({
   onPoOdeslaniRef.current = onPoOdeslani;
 
   useEffect(() => {
-    if (konverzace.channel !== "general" && konverzace.channel !== "dulezite") return;
+    if (currentUserId === null) return;
     let zive = true;
     void nactiCleny().then((vysledek) => {
       if (!zive || !vysledek.ok) return;
@@ -271,7 +272,7 @@ export default function KonverzaceDetail({
     return () => {
       zive = false;
     };
-  }, [konverzace.channel]);
+  }, [currentUserId]);
 
   const jeSoukrome: boolean = konverzace.channel === "soukrome";
   const jeSkupina: boolean = konverzace.channel === "skupina";
@@ -284,8 +285,7 @@ export default function KonverzaceDetail({
       ? prihlasen
       : !jeDulezite || muzePsatDulezite;
   const klic: string = konverzace.key;
-  const jmena: Record<string, string> = {};
-  for (const clovek of clenove) jmena[clovek.id.toLowerCase()] = clovek.jmeno;
+  const jmena: Record<string, string> = jmenaPodleId(clenove);
   const maLightroom: boolean =
     jeSoukrome || jeSkupina || jeGlobal || (konverzace.channel === "expedice" && konverzace.expeditionId !== null);
   const nactiFotkyVlaknaTeto = useCallback(() => {
@@ -643,6 +643,7 @@ export default function KonverzaceDetail({
     },
     poZmene: () => onPoOdeslani?.(),
     doComposeru,
+    jmena,
   });
 
   const sirokaObrazovka: boolean =
@@ -653,7 +654,7 @@ export default function KonverzaceDetail({
   const nalezene: ApiZprava[] =
     hledany.length === 0
       ? zpravy
-      : zpravy.filter((z) => z.text.toLocaleLowerCase("cs").includes(hledany.toLocaleLowerCase("cs")));
+      : zpravy.filter((z) => zminkyNaJmena(z.text, jmena).toLocaleLowerCase("cs").includes(hledany.toLocaleLowerCase("cs")));
   const bloky: BlokZprav[] = seskupZpravyDoBloku(nalezene);
   function zavriHledani(): void {
     setHledaVlakno(false);
@@ -1029,12 +1030,12 @@ export default function KonverzaceDetail({
                   rezimUpravy={akceZprav.uprava !== null}
                   nadPolem={
                     akceZprav.uprava !== null ? (
-                      <PruhNadPolem druh="uprava" autor="" text={akceZprav.uprava.text} onZrusit={akceZprav.zrusUpravu} />
+                      <PruhNadPolem druh="uprava" autor="" text={zminkyNaJmena(akceZprav.uprava.text, jmena)} onZrusit={akceZprav.zrusUpravu} />
                     ) : akceZprav.odpoved !== null ? (
                       <PruhNadPolem
                         druh="odpoved"
                         autor={vyberAutorPopisek(akceZprav.odpoved, currentUserId)}
-                        text={akceZprav.odpoved.text}
+                        text={zminkyNaJmena(akceZprav.odpoved.text, jmena)}
                         onZrusit={akceZprav.zrusOdpoved}
                       />
                     ) : null

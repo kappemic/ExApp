@@ -2,7 +2,7 @@ import type { JSX } from "react";
 import { Link } from "react-router-dom";
 import { cestaVAplikaci } from "../../lib/nahled-odkazu";
 import { kratkyOdkaz, rozdelOdkazy } from "../../shared/odkazy";
-import { castiZpravy } from "../../shared/zminky";
+import { castiZpravy, zminkyNaJmena } from "../../shared/zminky";
 
 /** Zvýrazní hledaný text bez ohledu na velikost písmen. Nic nevkládá jako HTML. */
 function Zvyrazneny({ text, hledat }: { text: string; hledat: string }): JSX.Element {
@@ -58,12 +58,14 @@ export default function TextZpravy({
             </a>
           );
         }
-        if (!ukazZminky) return <Zvyrazneny key={index} text={cast.text} hledat={hledat} />;
+        if (!ukazZminky) return <Zvyrazneny key={index} text={zminkyNaJmena(cast.text, jmena)} hledat={hledat} />;
         return castiZpravy(cast.text, jmena).map((kus, poradi) =>
           kus.druh === "text" ? (
-            <Zvyrazneny key={`${index}-${poradi}`} text={kus.text} hledat={hledat} />
+            <Zvyrazneny key={`${index}-${poradi}`} text={zminkyNaJmena(kus.text, jmena)} hledat={hledat} />
           ) : (
-            <span key={`${index}-${poradi}`} className={svetlyText ? "font-semibold text-jantar" : "font-semibold text-smrk"}>
+            <span key={`${index}-${poradi}`} className={`rounded-[5px] px-1 py-px font-semibold [box-decoration-break:clone] ${
+                svetlyText ? "bg-papir/20 text-okr-100" : "bg-mlha text-smrk"
+              }`}>
               @{kus.popisek}
             </span>
           ),

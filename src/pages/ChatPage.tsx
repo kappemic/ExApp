@@ -20,6 +20,7 @@ import { useAuth } from "../hooks/useAuth";
 import { useKonverzacePrehled } from "../hooks/useKonverzacePrehled";
 import { klicSoukromehoChatu, partnerSoukromeho } from "../shared/soukromy-klic";
 import type { UserListItem } from "../shared/api-types";
+import { jmenaPodleId } from "../shared/zminky";
 import { nactiCleny } from "../lib/admin-clenove";
 import { getExpeditions, getExpeditionsSync } from "../lib/expeditions-api";
 import { getSkupiny, smazSkupinu, ulozSkupinu } from "../lib/diskuze-api";
@@ -343,7 +344,7 @@ export default function ChatPage(): JSX.Element {
   }, [currentUserId]);
 
   const polozky: PolozkaSeznamu[] = useMemo(
-    () => seradKonverzace(prevedNaPolozky(konverzace, nazvyVyprav)),
+    () => seradKonverzace(prevedNaPolozky(konverzace, nazvyVyprav, jmenaPodleId(clenove))),
     [konverzace, nazvyVyprav],
   );
 

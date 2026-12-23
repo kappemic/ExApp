@@ -3,7 +3,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, ty
 import { pridejPrilohy } from "../../lib/prilohy-zpravy";
 import { prizpusobVyskuPole } from "../../lib/vyska-pole";
 import { VALIDACE } from "../../shared/api-types";
-import { nabidkyZminky, rozpracovanaZminka, vlozZminku, type NabidkaZminky } from "../../shared/zminky";
+import { castiPole, jmenaPodleId, nabidkyZminky, poleDoZpravy, rozpracovanaZminka, vlozZminku, zpravaDoPole, type NabidkaZminky } from "../../shared/zminky";
 import { najdiOdkazy } from "../../shared/odkazy";
 import { NahledPredOdeslanim } from "./NahledOdkazu";
 import { TacekPriloh, TlacitkoPrilohy } from "./VyberPriloh";
@@ -97,6 +97,12 @@ export default function Composer({
   const [soubory, setSoubory] = useState<File[]>([]);
   const [chybaSouboru, setChybaSouboru] = useState<string | null>(null);
   const poleRef = useRef<HTMLTextAreaElement>(null);
+  /** Podklad pod polem: stejný text neviditelně, zmínky s barevným pozadím. */
+  const podkladRef = useRef<HTMLDivElement>(null);
+  /** Jméno v poli → id účtu. V poli je „@Jan Novák“, odesílá se značka s id. */
+  const vybraniRef = useRef<Map<string, string>>(new Map());
+  const jmenaRef = useRef<Record<string, string>>({});
+  jmenaRef.current = jmenaPodleId(clenove);
   const poleId: string = useId();
   const pocitadloId: string = useId();
   const rozepsane = zminky ? rozpracovanaZminka(text, caret) : null;
@@ -107,10 +113,12 @@ export default function Composer({
 
   useEffect(() => {
     if (navratTextu === null) return;
-    setText(navratTextu.text);
+    const doPole = zpravaDoPole(navratTextu.text, jmenaRef.current);
+    vybraniRef.current = doPole.vybrane;
+    setText(doPole.text);
     if (navratTextu.soubory !== undefined) setSoubory([...navratTextu.soubory]);
     if (navratTextu.fokus === true) {
-      const delka = navratTextu.text.length;
+      const delka = doPole.text.length;
       requestAnimationFrame(() => {
         poleRef.current?.focus();
         poleRef.current?.setSelectionRange(delka, delka);
@@ -120,29 +128,44 @@ export default function Composer({
 
   useLayoutEffect(() => {
     if (poleRef.current !== null) prizpusobVyskuPole(poleRef.current);
+    srovnejPodklad();
   }, [text]);
+
+  /** Podklad drží posun a šířku pole (posuvník ji zužuje). */
+  function srovnejPodklad(): void {
+    const pole = poleRef.current;
+    const podklad = podkladRef.current;
+    if (pole === null || podklad === null) return;
+    podklad.style.width = `${pole.clientWidth}px`;
+    podklad.scrollTop = pole.scrollTop;
+  }
 
   // Otočení telefonu nebo změna okna přeskládá řádky.
   useEffect(() => {
     const naZmenu = (): void => {
       if (poleRef.current !== null) prizpusobVyskuPole(poleRef.current);
+      srovnejPodklad();
     };
     window.addEventListener("resize", naZmenu);
     return () => window.removeEventListener("resize", naZmenu);
   }, []);
 
-  const zbyva: number = spocitejZbyvajiciZnakyComposeru(text);
+  const zprava: string = poleDoZpravy(text, vybraniRef.current, zminky ? clenove : []);
+  const zbyva: number = spocitejZbyvajiciZnakyComposeru(zprava);
   const muze: boolean = rezimUpravy
-    ? muzeOdeslatComposer(text, odesilaSe, 0) && Array.from(text.trim()).length >= 1
-    : muzeOdeslatComposer(text, odesilaSe, soubory.length);
+    ? muzeOdeslatComposer(zprava, odesilaSe, 0) && Array.from(zprava.trim()).length >= 1
+    : muzeOdeslatComposer(zprava, odesilaSe, soubory.length);
 
   function vloz(nabidka: NabidkaZminky): void {
     const pole = poleRef.current;
     const od = rozepsane?.od ?? caret;
-    const dalsi = vlozZminku(text, od, caret, nabidka.token);
+    const jeOsoba = nabidka.token.startsWith("@user:");
+    const vPoli = jeOsoba ? `@${nabidka.popisek}` : nabidka.token;
+    if (jeOsoba) vybraniRef.current.set(nabidka.popisek, nabidka.token.slice("@user:".length));
+    const dalsi = vlozZminku(text, od, caret, vPoli);
     setText(dalsi);
     setOtevreno(false);
-    const novaPozice = od + nabidka.token.length + 1;
+    const novaPozice = od + vPoli.length + 1;
     setCaret(novaPozice);
     requestAnimationFrame(() => {
       pole?.focus();
@@ -196,8 +219,9 @@ export default function Composer({
     udalost.preventDefault();
     if (!muze) return;
     const odeslane: File[] = rezimUpravy ? [] : soubory;
-    onOdeslat(text.trim(), odeslane);
+    onOdeslat(zprava.trim(), odeslane);
     setText("");
+    vybraniRef.current = new Map();
     if (!rezimUpravy) setSoubory([]);
     setChybaSouboru(null);
   }
@@ -257,6 +281,26 @@ export default function Composer({
       {rezimUpravy ? null : <TacekPriloh soubory={soubory} disabled={odesilaSe} onOdebrat={naOdebratSoubor} />}
       <div className="flex min-w-0 items-end gap-1 rounded-3xl border border-linka bg-povrch py-[1px] pl-1 pr-1.5 transition-colors has-[textarea:focus]:border-pole motion-reduce:transition-none min-[90rem]:gap-2 min-[90rem]:rounded-none min-[90rem]:border-0 min-[90rem]:bg-transparent min-[90rem]:p-0">
         {rezimUpravy ? <span aria-hidden="true" className="w-2 shrink-0" /> : <TlacitkoPrilohy disabled={odesilaSe} onVyber={naVyberSouboru} />}
+        <div className="relative flex min-w-0 flex-1 min-[90rem]:rounded-[10px] min-[90rem]:bg-povrch-2">
+        {zminky ? (
+          <div
+            ref={podkladRef}
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-0 left-0 overflow-hidden whitespace-pre-wrap break-words px-1.5 py-[11px] text-base leading-[22px] text-transparent min-[90rem]:inset-y-px min-[90rem]:left-px min-[90rem]:px-[13px] min-[90rem]:py-[9px] min-[90rem]:text-[13px] min-[90rem]:leading-5"
+          >
+            {castiPole(text, vybraniRef.current, clenove).map((cast, index) =>
+              cast.zminka ? (
+                // Stín místo odsazení: text se nesmí posunout proti poli.
+                <span key={index} className="rounded-[5px] bg-okr-100 shadow-[0_0_0_2px_var(--color-okr-100)] [box-decoration-break:clone]">
+                  {cast.text}
+                </span>
+              ) : (
+                <span key={index}>{cast.text}</span>
+              ),
+            )}
+            {"\u200b"}
+          </div>
+        ) : null}
         <textarea
           id={poleId}
           ref={poleRef}
@@ -269,6 +313,7 @@ export default function Composer({
           }}
           onSelect={(e) => setCaret(e.currentTarget.selectionStart ?? 0)}
           onKeyDown={naKlavesu}
+          onScroll={srovnejPodklad}
           onPaste={(e) => {
             const vlozene = [...e.clipboardData.files];
             if (vlozene.length === 0 || rezimUpravy) return;
@@ -282,8 +327,9 @@ export default function Composer({
           enterKeyHint="send"
           autoFocus={autoFocus}
           aria-describedby={ukazPocitadlo ? pocitadloId : undefined}
-          className="posuvnik block min-h-[44px] min-w-0 flex-1 resize-none overflow-y-hidden border-0 border-transparent bg-transparent px-1.5 py-[11px] text-base leading-[22px] text-inkoust caret-smrk placeholder:overflow-hidden placeholder:text-ellipsis placeholder:whitespace-nowrap placeholder:text-ink-4 min-[90rem]:border min-[90rem]:min-h-10 min-[90rem]:rounded-[10px] min-[90rem]:bg-povrch-2 min-[90rem]:px-[13px] min-[90rem]:py-[9px] min-[90rem]:text-[13px] min-[90rem]:leading-5 min-[90rem]:placeholder:text-ink-3 focus:outline-none"
+          className="posuvnik relative block min-h-[44px] min-w-0 flex-1 resize-none overflow-y-hidden border-0 border-transparent bg-transparent px-1.5 py-[11px] text-base leading-[22px] text-inkoust caret-smrk placeholder:overflow-hidden placeholder:text-ellipsis placeholder:whitespace-nowrap placeholder:text-ink-4 min-[90rem]:border min-[90rem]:min-h-10 min-[90rem]:rounded-[10px] min-[90rem]:px-[13px] min-[90rem]:py-[9px] min-[90rem]:text-[13px] min-[90rem]:leading-5 min-[90rem]:placeholder:text-ink-3 focus:outline-none"
         />
+        </div>
         <button
           type="submit"
           disabled={!muze}

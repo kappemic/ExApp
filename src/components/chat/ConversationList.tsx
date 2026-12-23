@@ -1,3 +1,4 @@
+import { zminkyNaJmena } from "../../shared/zminky";
 import Ikona from "../Ikona";
 import { POLE_HLEDANI, tridaCipu } from "../ovladani";
 import {
@@ -94,6 +95,7 @@ export function jePinnedKanal(channel: KanalDiskuze): boolean {
 export function prevedNaPolozky(
   konverzace: readonly ApiKonverzace[],
   nazvyVyprav: ReadonlyMap<string, string>,
+  jmena: Readonly<Record<string, string>> = {},
 ): PolozkaSeznamu[] {
   return konverzace.map((k) => ({
     key: k.key,
@@ -102,7 +104,7 @@ export function prevedNaPolozky(
     expeditionId: k.expeditionId,
     pinned: jePinnedKanal(k.channel),
     lastMessageNazev: k.lastMessage === null ? "" : k.lastMessage.authorName,
-    lastMessageText: k.lastMessage === null ? "" : k.lastMessage.text,
+    lastMessageText: k.lastMessage === null ? "" : zminkyNaJmena(k.lastMessage.text, jmena),
     lastMessagePriloha:
       k.lastMessage === null || k.lastMessage.prilohy.length === 0
         ? ""

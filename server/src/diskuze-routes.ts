@@ -48,6 +48,7 @@ import {
   vnitrniChyba,
 } from "./chyby";
 import { oznameSoukromou, oznameZminky } from "./push";
+import { textSeJmeny } from "./zminky-jmena";
 import { oznamZmenuKonverzace } from "./zive-udalosti";
 import {
   FOTKY_NEJSOU_NASTAVENE_ZPRAVA,
@@ -741,15 +742,17 @@ export function registrujDiskuzi(app: Express): void {
             }
             if (kanal === "dulezite") {
               // Fail-open: až po odpovědi klientovi, chyba Discordu request neshodí.
-              void oznamNaDiscord(
-                db,
-                "dulezite",
-                sestavEmbedDulezite({
-                  text,
-                  autor: snapshot,
-                  pocetPriloh: soubory.length,
-                  url: odkazNaChat(ctiVerejnouAdresuAplikace()),
-                }),
+              void textSeJmeny(text).then((sJmeny) =>
+                oznamNaDiscord(
+                  db,
+                  "dulezite",
+                  sestavEmbedDulezite({
+                    text: sJmeny,
+                    autor: snapshot,
+                    pocetPriloh: soubory.length,
+                    url: odkazNaChat(ctiVerejnouAdresuAplikace()),
+                  }),
+                ),
               );
             }
           } catch (chyba: unknown) {

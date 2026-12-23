@@ -6,6 +6,19 @@
 export const PUSH_KLIC_PATH = "/api/push/verejny-klic" as const;
 export const PUSH_ODBER_PATH = "/api/push/odber" as const;
 
+/** POST: sends a confirmation to this device and reports whether the push service took it. */
+export const PUSH_ZKOUSKA_PATH = "/api/push/zkouska" as const;
+
+export interface PushZkouskaRequest {
+  endpoint: string;
+}
+
+/** `kod` is the HTTP status from the push service, null when nothing was sent. */
+export interface PushZkouskaResponse {
+  odeslano: boolean;
+  kod: number | null;
+}
+
 export interface PushVerejnyKlicResponse {
   verejnyKlic: string | null;
 }

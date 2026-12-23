@@ -4,7 +4,7 @@
  */
 import { apiBase } from "./api-base";
 import { ctiJsonTelo, jeRecord } from "./api-odpoved";
-import { PUSH_KLIC_PATH, PUSH_ODBER_PATH, type PushOdhlaseniRequest } from "../shared/api-typy/push";
+import { PUSH_KLIC_PATH, PUSH_ODBER_PATH, PUSH_ZKOUSKA_PATH, type PushOdhlaseniRequest, type PushZkouskaRequest } from "../shared/api-typy/push";
 
 export type VysledekOdberu = { ok: true } | { ok: false; chyba: string };
 
@@ -24,6 +24,39 @@ function klicZBase64(verejny: string): Uint8Array<ArrayBuffer> {
   const out = new Uint8Array(raw.length);
   for (let i = 0; i < raw.length; i += 1) out[i] = raw.charCodeAt(i);
   return out;
+}
+
+/** Public key from the server, null when push is not set up there. */
+async function nactiVerejnyKlic(zaklad: string): Promise<string | null> {
+  const odpoved = await fetch(`${zaklad}${PUSH_KLIC_PATH}`, {
+    credentials: "include",
+    headers: { Accept: "application/json" },
+  });
+  const telo = await ctiJsonTelo(odpoved);
+  const verejny = jeRecord(telo) ? telo["verejnyKlic"] : null;
+  return odpoved.ok && typeof verejny === "string" && verejny.length > 0 ? verejny : null;
+}
+
+/** False when the subscription belongs to an older VAPID key: the push service rejects those. */
+export function maStejnyKlic(klicOdberu: ArrayBuffer | null, klic: Uint8Array): boolean {
+  // Some browsers do not expose the key. Then there is nothing to compare.
+  if (klicOdberu === null) return true;
+  const stary = new Uint8Array(klicOdberu);
+  return stary.length === klic.length && stary.every((bajt, i) => bajt === klic[i]);
+}
+
+/** Current subscription, replaced when the server has a different key. */
+async function prihlasOdber(
+  sw: ServiceWorkerRegistration,
+  verejny: string,
+): Promise<PushSubscription> {
+  const klic = klicZBase64(verejny);
+  const stavajici = await sw.pushManager.getSubscription();
+  if (stavajici !== null) {
+    if (maStejnyKlic(stavajici.options.applicationServerKey, klic)) return stavajici;
+    await stavajici.unsubscribe();
+  }
+  return await sw.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: klic });
 }
 
 async function registrace(): Promise<ServiceWorkerRegistration> {
@@ -56,11 +89,27 @@ async function ulozOdber(odber: PushSubscription): Promise<VysledekOdberu> {
   return { ok: true };
 }
 
+/** Asks the server for a confirmation notification, so a broken setup is visible at once. */
+async function zkusOdber(zaklad: string, endpoint: string): Promise<VysledekOdberu> {
+  const telo: PushZkouskaRequest = { endpoint };
+  const odpoved = await fetch(`${zaklad}${PUSH_ZKOUSKA_PATH}`, {
+    method: "POST",
+    credentials: "include",
+    headers: { Accept: "application/json", "Content-Type": "application/json" },
+    body: JSON.stringify(telo),
+  });
+  const vysledek = await ctiJsonTelo(odpoved);
+  if (odpoved.ok && jeRecord(vysledek) && vysledek["odeslano"] === true) return { ok: true };
+  const kod = jeRecord(vysledek) && typeof vysledek["kod"] === "number" ? ` (kód ${String(vysledek["kod"])})` : "";
+  return { ok: false, chyba: `Zařízení je uložené, ale zkušební oznámení neprošlo${kod}. Dej vědět správci aplikace.` };
+}
+
 /**
  * Jestli zařízení opravdu odebírá push. Samotné povolení v prohlížeči nestačí:
  * dá se udělit a odběr pak selže (třeba když server nemá VAPID klíče).
  * Odběr prohlížeče se zároveň znovu uloží na server: srovná to stav po
  * neúspěšném uložení, po přihlášení jiným účtem i po smazání na serveru.
+ * Odběr se starým VAPID klíčem se vymění, jinak by tiše nic nechodilo.
  */
 export async function maAktivniOdber(): Promise<boolean> {
   if (typeof Notification === "undefined" || Notification.permission !== "granted") return false;
@@ -69,7 +118,9 @@ export async function maAktivniOdber(): Promise<boolean> {
     const sw = await registrace();
     const odber = await sw.pushManager.getSubscription();
     if (odber === null) return false;
-    return (await ulozOdber(odber)).ok;
+    const verejny = await nactiVerejnyKlic(apiBase());
+    if (verejny === null) return false;
+    return (await ulozOdber(await prihlasOdber(sw, verejny))).ok;
   } catch {
     return false;
   }
@@ -91,27 +142,26 @@ export async function zapniOznameni(): Promise<VysledekOdberu> {
   }
   const zaklad = apiBase();
   if (zaklad.length === 0) return { ok: false, chyba: "Oznámení se nepodařilo zapnout." };
+  let sw: ServiceWorkerRegistration;
   try {
-    const klicOdpoved = await fetch(`${zaklad}${PUSH_KLIC_PATH}`, {
-      credentials: "include",
-      headers: { Accept: "application/json" },
-    });
-    const klicTelo = await ctiJsonTelo(klicOdpoved);
-    const verejny = jeRecord(klicTelo) ? klicTelo["verejnyKlic"] : null;
-    if (!klicOdpoved.ok || typeof verejny !== "string" || verejny.length === 0) {
-      return { ok: false, chyba: "Oznámení zatím nejsou na serveru nastavená. Dej vědět správci aplikace." };
-    }
-    const sw = await registrace();
-    const odber = await sw.pushManager.subscribe({
-      userVisibleOnly: true,
-      applicationServerKey: klicZBase64(verejny),
-    });
-    return await ulozOdber(odber);
+    sw = await registrace();
   } catch {
     return {
       ok: false,
       chyba: "Oznámení fungují v nainstalované aplikaci. Tady service worker neběží.",
     };
+  }
+  try {
+    const verejny = await nactiVerejnyKlic(zaklad);
+    if (verejny === null) {
+      return { ok: false, chyba: "Oznámení zatím nejsou na serveru nastavená. Dej vědět správci aplikace." };
+    }
+    const odber = await prihlasOdber(sw, verejny);
+    const ulozeni = await ulozOdber(odber);
+    if (!ulozeni.ok) return ulozeni;
+    return await zkusOdber(zaklad, odber.endpoint);
+  } catch {
+    return { ok: false, chyba: "Oznámení se nepodařilo zapnout. Zkus to znovu." };
   }
 }
 

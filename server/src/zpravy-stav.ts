@@ -3,6 +3,7 @@
  * tombstones, "delete for me" hiding, reply quotes and the edit mark.
  * One place for all three message tables (zprava, soukroma, skupina).
  */
+import { zkratSeZminkami } from "../../src/shared/zminky";
 import { and, eq, inArray, isNull, type SQL } from "drizzle-orm";
 import { skupinaZpravy } from "../../drizzle/schema/chat_skupiny";
 import { skryteZpravy } from "../../drizzle/schema/skryte_zpravy";
@@ -63,7 +64,7 @@ export async function nactiRadkyZprav(
 function nahledCitace(text: string): string {
   const cisty = text.replace(/\s+/g, " ").trim();
   if (cisty.length === 0) return "Příloha";
-  return cisty.length <= 140 ? cisty : `${cisty.slice(0, 137)}…`;
+  return zkratSeZminkami(cisty);
 }
 
 /**

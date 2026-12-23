@@ -8,7 +8,13 @@ const UUID =
 
 const TOKEN = `everyone|aktivni-clen|clen|rada|vedeni|admin|user:${UUID}`;
 
-const VZOR = new RegExp(`(^|[\\s])@(${TOKEN})(?=$|[\\s.,!?;:])`, "g");
+const PRED = "(^|[\\s(])";
+const ZA = "(?=$|[\\s.,!?;:)])";
+
+const VZOR = new RegExp(`${PRED}@(${TOKEN})${ZA}`, "g");
+
+/** A person token anywhere in the text, so an id never leaks to the reader. */
+const VZOR_OSOBY = new RegExp(`@user:(${UUID})`, "g");
 
 export type DruhZminky =
   | "everyone"
@@ -108,6 +114,116 @@ export function popisekZminky(
   if (klic === "admin") return "Admin";
   if (klic.startsWith("user:")) return jmena[klic.slice(5)] ?? "Člen";
   return klic;
+}
+
+/** Names by lowercase account id. */
+export function jmenaPodleId(
+  lide: readonly { id: string; jmeno: string }[],
+): Record<string, string> {
+  const jmena: Record<string, string> = {};
+  for (const clovek of lide) jmena[clovek.id.toLowerCase()] = clovek.jmeno;
+  return jmena;
+}
+
+/** Plain text for quotes, previews, copying and notifications: @user:<id> → @Jan Novák. */
+export function zminkyNaJmena(
+  text: string,
+  jmena: Readonly<Record<string, string>> = {},
+): string {
+  return text.replace(VZOR_OSOBY, (_token, id: string) => `@${jmena[id.toLowerCase()] ?? "Člen"}`);
+}
+
+/** One-line preview. A person token cut by the limit is dropped whole. */
+export function zkratSeZminkami(text: string, max = 140): string {
+  if (text.length <= max) return text;
+  const zkraceny = text.slice(0, max - 3);
+  const posledni = zkraceny.lastIndexOf("@user:");
+  // "@user:" + 36 characters of the id.
+  const useknuta = posledni >= 0 && zkraceny.length - posledni < 42;
+  return `${(useknuta ? zkraceny.slice(0, posledni) : zkraceny).trimEnd()}…`;
+}
+
+/**
+ * Message text for the composer: people show as names. `vybrane` remembers
+ * who each name stands for. An unknown person keeps the token, so saving
+ * an edit never loses the mention.
+ */
+export function zpravaDoPole(
+  text: string,
+  jmena: Readonly<Record<string, string>>,
+): { text: string; vybrane: Map<string, string> } {
+  const vybrane = new Map<string, string>();
+  const vPoli = text.replace(VZOR_OSOBY, (token: string, id: string) => {
+    const jmeno = jmena[id.toLowerCase()];
+    if (jmeno === undefined) return token;
+    vybrane.set(jmeno, id.toLowerCase());
+    return `@${jmeno}`;
+  });
+  return { text: vPoli, vybrane };
+}
+
+/** Name → account id. Picked people win; a name shared by more members does not count. */
+function idPodleJmena(
+  vybrane: ReadonlyMap<string, string>,
+  lide: readonly { id: string; jmeno: string }[],
+): Map<string, string> {
+  const podleJmena = new Map<string, string | null>();
+  for (const clovek of lide) {
+    if (clovek.jmeno.length === 0) continue;
+    podleJmena.set(clovek.jmeno, podleJmena.has(clovek.jmeno) ? null : clovek.id);
+  }
+  for (const [jmeno, id] of vybrane) podleJmena.set(jmeno, id);
+  const vysledek = new Map<string, string>();
+  for (const [jmeno, id] of podleJmena) if (id !== null) vysledek.set(jmeno, id);
+  return vysledek;
+}
+
+/** Regex alternatives, longest first: "Jan Novák" must win over "Jan". */
+function vzoryJmen(podleJmena: ReadonlyMap<string, string>): string[] {
+  return [...podleJmena.keys()]
+    .sort((a, b) => b.length - a.length)
+    .map((jmeno) => jmeno.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+}
+
+/** Composer text split for highlighting. The pieces join back to the same text. */
+export function castiPole(
+  text: string,
+  vybrane: ReadonlyMap<string, string>,
+  lide: readonly { id: string; jmeno: string }[],
+): { text: string; zminka: boolean }[] {
+  const vzory = [...vzoryJmen(idPodleJmena(vybrane, lide)), TOKEN];
+  const casti: { text: string; zminka: boolean }[] = [];
+  let od = 0;
+  for (const shoda of text.matchAll(new RegExp(`${PRED}@(${vzory.join("|")})${ZA}`, "g"))) {
+    const zacatek = shoda.index + (shoda[1] ?? "").length;
+    const konec = shoda.index + shoda[0].length;
+    if (zacatek > od) casti.push({ text: text.slice(od, zacatek), zminka: false });
+    casti.push({ text: text.slice(zacatek, konec), zminka: true });
+    od = konec;
+  }
+  if (od < text.length) casti.push({ text: text.slice(od), zminka: false });
+  return casti;
+}
+
+/**
+ * Composer text back to the stored form. Picked people win; a name typed by
+ * hand counts only when exactly one member has it.
+ */
+export function poleDoZpravy(
+  text: string,
+  vybrane: ReadonlyMap<string, string>,
+  lide: readonly { id: string; jmeno: string }[],
+): string {
+  const podleJmena = idPodleJmena(vybrane, lide);
+  const vzory = vzoryJmen(podleJmena);
+  if (vzory.length === 0) return text;
+  return text.replace(
+    new RegExp(`${PRED}@(${vzory.join("|")})${ZA}`, "g"),
+    (cele: string, pred: string, jmeno: string) => {
+      const id = podleJmena.get(jmeno);
+      return typeof id === "string" ? `${pred}@user:${id}` : cele;
+    },
+  );
 }
 
 /** Split a message so mentions can render as chips without HTML. */
