@@ -1,12 +1,12 @@
 import { useState, type JSX } from "react";
 import { urlZastupneFotky, useZastupnaFotka, type PovoleniZastupne } from "../../lib/zastupne-fotky";
 import PostupnaFotka from "../fotky/PostupnaFotka";
-import KrajinaVypravy from "./KrajinaVypravy";
+import BezFotky from "./BezFotky";
 
 /** Fotky, které už se jednou ukázaly. Podruhé se neprolínají. */
 const ukazaneAdresy = new Set<string>();
 
-function FotkaPresKrajinu({ src }: { src: string }): JSX.Element {
+function FotkaPresPodklad({ src }: { src: string }): JSX.Element {
   const [hotovo, setHotovo] = useState(() => ukazaneAdresy.has(src));
   return (
     <div
@@ -29,24 +29,22 @@ function FotkaPresKrajinu({ src }: { src: string }): JSX.Element {
 
 /**
  * Stand-in picture. A finished trip never borrows one taken on another trip;
- * the calendar lets it use the cover album (`"album"`). The landscape stays
+ * the calendar lets it use the cover album (`"album"`). The plain stand-in stays
  * underneath until the foreign photo has loaded.
  */
 export default function ZastupnySnimek({
   id,
-  datum,
   povolit,
 }: {
   id: string;
-  datum: string;
   povolit: PovoleniZastupne;
 }): JSX.Element {
   const zdroj = useZastupnaFotka(id, povolit);
   const src = zdroj === null ? null : urlZastupneFotky(zdroj);
   return (
     <>
-      <KrajinaVypravy id={id} datum={datum} />
-      {src !== null ? <FotkaPresKrajinu key={src} src={src} /> : null}
+      <BezFotky />
+      {src !== null ? <FotkaPresPodklad key={src} src={src} /> : null}
     </>
   );
 }

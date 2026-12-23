@@ -118,14 +118,16 @@ describe("obálka a lightbox — zdroj", () => {
   const nahled = cti("src/components/expeditions/VypravaNahled.tsx");
   const seznam = cti("server/src/vypravy-routes.ts");
 
-  it("karta i hlavička modalu kreslí náhled a nechávají SVG", () => {
+  it("karta i hlavička modalu kreslí náhled a jeden společný podklad", () => {
     expect(karta).toContain("aspect-[16/9]");
     expect(karta).toContain("VypravaNahled");
     expect(karta).toContain("useNahledFotkaId");
-    // Closed trips show their own cover. Others use a stand-in that falls back to the landscape.
+    // Closed trips show their own cover. Others use a borrowed photo over the same plain stand-in.
     expect(modal).toContain("VypravaNahled");
     expect(modal).toContain("ZastupnySnimek");
-    expect(nahled).toContain('viewBox="0 0 400 180"');
+    expect(nahled).toContain("<BezFotky />");
+    expect(nahled).not.toContain("<svg");
+    expect(cti("src/components/vypravy-nahled/ZastupnySnimek.tsx")).toContain("<BezFotky />");
     expect(nahled).toContain("urlSouboruFotky");
     expect(nahled).not.toContain("fotka.url");
   });

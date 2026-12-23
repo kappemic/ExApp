@@ -1086,9 +1086,9 @@ export default function ExpeditionModal({
 
   const fotkaVypravy =
     probehla && fotkaId !== null ? (
-      <VypravaNahled expeditionId={expedice.id} fotkaId={fotkaId} probehla={probehla} />
+      <VypravaNahled expeditionId={expedice.id} fotkaId={fotkaId} />
     ) : (
-      <ZastupnySnimek id={expedice.id} datum={expedice.datum} povolit={!probehla && !poTerminu} />
+      <ZastupnySnimek id={expedice.id} povolit={!probehla && !poTerminu} />
     );
 
   const panelClass =
@@ -1237,12 +1237,10 @@ export default function ExpeditionModal({
               <VypravaNahled
                 expeditionId={expedice.id}
                 fotkaId={fotkaId}
-                probehla={probehla}
               />
             ) : (
               <ZastupnySnimek
                 id={expedice.id}
-                datum={expedice.datum}
                 povolit={!probehla && !poTerminu}
               />
             )}

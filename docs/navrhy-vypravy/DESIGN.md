@@ -47,7 +47,7 @@ Tokeny jsou v `@theme` v `src/index.css`. Na `bg-okr` je vždy `text-inkoust`, n
 
 Snímek je vlevo, text vpravo. Od `lg` je text svisle na střed snímku. Odpočet („Za 5 dní“) má stejnou váhu jako datum. Silný je jen název. Kapacita je „1 z 12“ nebo „1 přihlášeno“. „Zbývá N míst“ se nepíše. Plno se řekne „plno“.
 
-Snímek nadcházející výpravy je fotka z jiné, už proběhlé výpravy. Nesmí to být její náhled (`jeNahled`, jinak první fotka). Každá nadcházející výprava dostane jinou, dokud v zásobě jsou. Po skončení se vypůjčená fotka přestane ukazovat. Když fotka není, zůstane krajina z `KrajinaVypravy`: hřeben podle id, barva podle období, bez cesty a bez stromů.
+Snímek nadcházející výpravy je fotka z jiné, už proběhlé výpravy. Nesmí to být její náhled (`jeNahled`, jinak první fotka). Každá nadcházející výprava dostane jinou, dokud v zásobě jsou. Po skončení se vypůjčená fotka přestane ukazovat. Když fotka není, nebo se nenačte, zůstane všude stejný podklad `BezFotky`: plocha `mlha` a ikona fotky, žádná ilustrace. `KrajinaVypravy` je už jen na přihlášení.
 
 ### Řádek
 

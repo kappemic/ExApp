@@ -13,7 +13,7 @@ const NEBE_X = 0.62;
 const NEBE_Y = 0.3;
 
 /**
- * Stand-in when a trip has no photo. Season comes from the date, the
+ * Backdrop of the sign-in screens. A trip without a photo uses `BezFotky`. Season comes from the date, the
  * ridge from the id. No route and no rocks: those read as a chart or
  * as UI chips, and a square crop turned them into a color blot. The
  * sun or moon sits where both crops still show sky. Decorative.

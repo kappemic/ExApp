@@ -106,8 +106,6 @@ export default function ExpeditionCard({
           <VypravaNahled
             expeditionId={expedice.id}
             fotkaId={fotkaId}
-            probehla={probehla}
-            ukazSlunce
           />
         </div>
         <div className="absolute left-3 top-3 z-10">

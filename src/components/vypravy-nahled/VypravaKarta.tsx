@@ -3,11 +3,10 @@ import VypravaNahled from "../expeditions/VypravaNahled";
 import { useNahledFotkaId } from "../../hooks/useNahledFotkaId";
 import type { Expedition } from "../../lib/mock-expeditions";
 import { formatRozsahData, jeBezOmezeni } from "../../lib/expedition-utils";
-import KrajinaVypravy from "./KrajinaVypravy";
 
 /**
  * Proběhlá výprava (C2): fotka z alba v zaobleném výřezu 3 : 2, pod ní text.
- * Bez fotky ukáže krajinu výpravy.
+ * Bez fotky ukáže `BezFotky`.
  */
 export default function VypravaKarta({
   expedice,
@@ -31,11 +30,7 @@ export default function VypravaKarta({
       className="nahled-press nahled-karta group flex h-full w-full flex-col overflow-hidden rounded-2xl border border-linka bg-povrch text-left text-inkoust focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-smrk min-[90rem]:gap-3 min-[90rem]:overflow-visible min-[90rem]:rounded-none min-[90rem]:border-0 min-[90rem]:bg-transparent"
     >
       <span className="nahled-karta-foto relative block aspect-[3/2] w-full shrink-0 overflow-hidden bg-mlha min-[90rem]:rounded-[14px]">
-        {fotkaId !== null ? (
-          <VypravaNahled expeditionId={expedice.id} fotkaId={fotkaId} probehla />
-        ) : (
-          <KrajinaVypravy id={expedice.id} datum={expedice.datum} />
-        )}
+        <VypravaNahled expeditionId={expedice.id} fotkaId={fotkaId} />
         <span aria-hidden="true" className="pointer-events-none absolute inset-0 border border-black/[0.07] max-[90rem]:border-x-0 max-[90rem]:border-t-0 min-[90rem]:rounded-[14px] min-[90rem]:border-black/10" />
       </span>
       <span className="flex min-w-0 flex-col gap-1 p-3 min-[90rem]:gap-3 min-[90rem]:p-0">
