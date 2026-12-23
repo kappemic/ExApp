@@ -44,6 +44,7 @@ import {
   type ZpravyListQuery,
   type ZpravyListResponse,
 } from "../shared/api-types";
+import { jeStavKonverzace, STAV_ZPRAV_PATH, type StavKonverzaceResponse } from "../shared/api-typy/stav-zprav";
 import type { PravoSkupiny, SkupinyListResponse } from "./skupiny-pristup";
 
 export type { ApiZprava };
@@ -301,6 +302,22 @@ export async function getKonverzace(): Promise<
     return chybaZApiTela(telo);
   } catch {
     return { ok: false, chyba: OFFLINE_KONVERZACE };
+  }
+}
+
+/** Kdy ostatní konverzaci dostali a četli (jen časy). */
+export async function getStavKonverzace(klic: string): Promise<DiskuzeVysledek<StavKonverzaceResponse>> {
+  const zaklad: string = apiBase();
+  if (zaklad.length === 0) return { ok: false, chyba: OFFLINE_META };
+  try {
+    const odpoved: Response = await fetch(`${zaklad}${STAV_ZPRAV_PATH}?${new URLSearchParams({ klic }).toString()}`, {
+      credentials: "include",
+      headers: { Accept: "application/json" },
+    });
+    const telo: unknown = await ctiJsonTelo(odpoved);
+    return odpoved.ok && jeStavKonverzace(telo) ? { ok: true, data: telo } : chybaZApiTela(telo);
+  } catch {
+    return { ok: false, chyba: OFFLINE_META };
   }
 }
 

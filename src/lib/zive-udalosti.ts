@@ -16,12 +16,14 @@ export type PosluchacZmen = (klic: string) => void;
 export const OPAKOVANI_PO_ODMITNUTI_MS = 30_000;
 
 const posluchaci = new Set<PosluchacZmen>();
+/** Delivered and read marks: these must not refetch messages. */
+const posluchaciStavu = new Set<PosluchacZmen>();
 let zdroj: EventSource | null = null;
 let bylOtevren = false;
 let viditelnostNavazana = false;
 
-function rozesli(klic: string): void {
-  for (const posluchac of [...posluchaci]) {
+function rozesli(komu: ReadonlySet<PosluchacZmen>, klic: string): void {
+  for (const posluchac of [...komu]) {
     try {
       posluchac(klic);
     } catch {
@@ -31,7 +33,7 @@ function rozesli(klic: string): void {
 }
 
 function otevri(): void {
-  if (zdroj !== null || posluchaci.size === 0) return;
+  if (zdroj !== null || posluchaci.size + posluchaciStavu.size === 0) return;
   if (typeof EventSource === "undefined" || document.hidden) return;
   const zaklad = apiBase();
   if (zaklad.length === 0) return;
@@ -39,7 +41,10 @@ function otevri(): void {
   zdroj = novy;
   novy.addEventListener("open", () => {
     // The first open needs no resync; every later one (reconnect) does.
-    if (bylOtevren) rozesli("*");
+    if (bylOtevren) {
+      rozesli(posluchaci, "*");
+      rozesli(posluchaciStavu, "*");
+    }
     bylOtevren = true;
   });
   novy.addEventListener("error", () => {
@@ -49,14 +54,19 @@ function otevri(): void {
     zdroj = null;
     window.setTimeout(otevri, OPAKOVANI_PO_ODMITNUTI_MS);
   });
-  novy.addEventListener("zmena", (udalost: MessageEvent<string>) => {
-    try {
-      const data: unknown = JSON.parse(udalost.data);
-      if (jeZivaZmena(data)) rozesli(data.klic);
-    } catch {
-      /* Ignore a malformed event. */
-    }
-  });
+  for (const [nazev, komu] of [
+    ["zmena", posluchaci],
+    ["stav", posluchaciStavu],
+  ] as const) {
+    novy.addEventListener(nazev, (udalost: MessageEvent<string>) => {
+      try {
+        const data: unknown = JSON.parse(udalost.data);
+        if (jeZivaZmena(data)) rozesli(komu, data.klic);
+      } catch {
+        /* Ignore a malformed event. */
+      }
+    });
+  }
 }
 
 function zavri(): void {
@@ -77,18 +87,27 @@ function navazViditelnost(): void {
   });
 }
 
-/** Subscribe to conversation changes. Returns the unsubscribe function. */
-export function poslouchejZmeny(posluchac: PosluchacZmen): () => void {
-  posluchaci.add(posluchac);
+function prihlas(kam: Set<PosluchacZmen>, posluchac: PosluchacZmen): () => void {
+  kam.add(posluchac);
   navazViditelnost();
   otevri();
   return () => {
-    posluchaci.delete(posluchac);
-    if (posluchaci.size === 0) {
+    kam.delete(posluchac);
+    if (posluchaci.size + posluchaciStavu.size === 0) {
       zavri();
       bylOtevren = false;
     }
   };
+}
+
+/** Subscribe to conversation changes. Returns the unsubscribe function. */
+export function poslouchejZmeny(posluchac: PosluchacZmen): () => void {
+  return prihlas(posluchaci, posluchac);
+}
+
+/** Subscribe to delivered and read marks. Returns the unsubscribe function. */
+export function poslouchejStav(posluchac: PosluchacZmen): () => void {
+  return prihlas(posluchaciStavu, posluchac);
 }
 
 /** Whether an event key concerns this conversation ("*" always does). */

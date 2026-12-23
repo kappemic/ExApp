@@ -9,6 +9,8 @@ export interface PushTelo {
   title: string;
   body: string;
   url: string;
+  /** Private chat: the service worker confirms the delivery under this key. */
+  klic?: string;
 }
 
 const CASOVE_PASMO = "Europe/Prague";

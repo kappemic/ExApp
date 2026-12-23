@@ -13,6 +13,8 @@ import { TlacitkoProfilu } from "../clen/ClenProfil";
 import NahledOdkazu from "./NahledOdkazu";
 import PrilohyZpravy from "./PrilohyZpravy";
 import TextZpravy from "./TextZpravy";
+import StavZpravyIkona from "./StavZpravyIkona";
+import { stavZpravy, type StavKonverzaceResponse } from "../../shared/api-typy/stav-zprav";
 
 export interface ZpravaBublinaProps {
   zprava: ApiZprava;
@@ -38,6 +40,10 @@ export interface ZpravaBublinaProps {
    * The name stays on the first message of a run.
    */
   skrytHlavicku?: boolean;
+  /** The next message is from the same author, so the two bubbles join. */
+  pokracuje?: boolean;
+  /** Private chat: the header already says who it is, so no avatar or name. */
+  bezAutora?: boolean;
   /** Space before a new author. Continuation rows stay tight. */
   odstup?: boolean;
   /**
@@ -50,6 +56,10 @@ export interface ZpravaBublinaProps {
   /** Global chats render @tokens as labels. */
   ukazZminky?: boolean;
   jmena?: Readonly<Record<string, string>>;
+  /** Marks of the others. Own messages then show sent, delivered or read. */
+  stavKonverzace?: StavKonverzaceResponse | null;
+  /** Shared chat: show how many people read the message. */
+  pocetPrectenych?: boolean;
 }
 
 /**
@@ -155,10 +165,14 @@ export default function ZpravaBublina({
   dalsiZpravy = [],
   skrytHlavicku = false,
   odstup = false,
+  pokracuje = false,
+  bezAutora = false,
   podoba = "bublina",
   ukazZminky = false,
   jmena = {},
   hledat = "",
+  stavKonverzace = null,
+  pocetPrectenych = false,
 }: ZpravaBublinaProps): JSX.Element {
   const zapis: boolean = podoba === "zapis";
   const cas: string =
@@ -177,6 +191,11 @@ export default function ZpravaBublina({
     prilohyDavky.length > 0 &&
     prilohyDavky.every((polozka) => polozka.priloha.jeObrazek);
   const smazana: boolean = zprava.smazana === true;
+  const posledniZDavky: ApiZprava = celaDavka[celaDavka.length - 1] ?? zprava;
+  const stav =
+    jeMoje && !smazana && stavKonverzace !== null && !posledniZDavky.id.startsWith("optimistic-")
+      ? stavZpravy(posledniZDavky.createdAt, stavKonverzace)
+      : null;
   const maMenu: boolean = akce.length > 0 && onAkce !== undefined && !jeOptimisticka;
   const odkazy = najdiOdkazy(zprava.text).slice(0, MAX_NAHLEDU);
   // Zpráva, která je jen odkaz s náhledem, ukáže rovnou kartu.
@@ -270,6 +289,13 @@ export default function ZpravaBublina({
         </span>
       </button>
     ) : null;
+
+  /** Side of the author: the corner towards a neighbour of the same author is smaller. */
+  const rohy: string = jeMoje
+    ? `rounded-br-[4px] min-[90rem]:rounded-tr-[4px] ${skrytHlavicku ? "rounded-tr-[6px]" : ""} ${pokracuje ? "min-[90rem]:rounded-br-[6px]" : "min-[90rem]:rounded-br-[14px]"}`
+    : `rounded-bl-[4px] min-[90rem]:rounded-tl-[4px] ${skrytHlavicku ? "rounded-tl-[6px]" : ""} ${pokracuje ? "min-[90rem]:rounded-bl-[6px]" : "min-[90rem]:rounded-bl-[14px]"}`;
+  /** Plain text: the time fits on its last line instead of a line of its own. */
+  const casVRadku: boolean = !smazana && citace === null && odkazy.length === 0 && prilohyDavky.length === 0;
 
   const upraveno =
     zprava.upravenoAt !== undefined && zprava.upravenoAt !== null && !smazana ? (
@@ -383,6 +409,7 @@ export default function ZpravaBublina({
               </div>
             )}
             {telo}
+            {stav !== null ? <StavZpravyIkona stav={stav} sPoctem={pocetPrectenych} className="-mt-1 self-end min-[90rem]:self-start" /> : null}
             {jeOptimisticka && (
               <span role="status" className="text-[12px] font-semibold text-mech">
                 Odesílá se…
@@ -426,7 +453,7 @@ export default function ZpravaBublina({
             : "translate-x-0 translate-y-0"
         }`}
       >
-      {zapis || jeMoje ? null : skrytHlavicku ? (
+      {zapis || jeMoje || bezAutora ? null : skrytHlavicku ? (
         <span
           aria-hidden="true"
           className="h-8 w-8 shrink-0 grow-0 basis-8 self-end min-[90rem]:h-[26px] min-[90rem]:w-[26px] min-[90rem]:basis-[26px]"
@@ -446,8 +473,9 @@ export default function ZpravaBublina({
         </span>
       )}
 
-      <div data-akce={menu ? "true" : "false"} className={`min-w-0 ${jenFotky ? `bublina-sloupec relative flex w-[min(280px,85%)] flex-col gap-1 min-[90rem]:w-[min(320px,85%)] ${jeMoje ? "items-end" : "items-start"}` : zapis ? "max-w-[min(36rem,100%)]" : `bublina-sloupec relative flex w-fit max-w-[min(280px,85%)] flex-col gap-1 min-[90rem]:max-w-[min(392px,85%)] ${siroka ? "!w-[min(280px,85%)] min-[90rem]:!w-[min(340px,85%)]" : ""} ${jeMoje ? "items-end" : "items-start"}`}`}>
-        {!zapis && !jeMoje && !skrytHlavicku ? (
+      <div data-akce={menu ? "true" : "false"} className={`group/sloupec min-w-0 ${jenFotky ? `bublina-sloupec relative flex w-[min(280px,85%)] flex-col gap-1 min-[90rem]:w-[min(320px,85%)] ${jeMoje ? "items-end" : "items-start"}` : zapis ? "max-w-[min(36rem,100%)]" : `bublina-sloupec relative flex w-fit max-w-[min(280px,85%)] flex-col gap-1 min-[90rem]:max-w-[min(392px,85%)] ${siroka ? "!w-[min(280px,85%)] min-[90rem]:!w-[min(340px,85%)]" : ""} ${jeMoje ? "items-end" : "items-start"}`}`}>
+        {bezAutora && !jeMoje ? <span className="sr-only">{autorPopisek}</span> : null}
+        {!zapis && !jeMoje && !skrytHlavicku && !bezAutora ? (
           <span className="hidden min-w-0 truncate text-[11px] font-semibold text-ink-3 min-[90rem]:block" style={{ overflowWrap: "anywhere" }}>
             {autorPopisek}
             {jeOrganizator ? <ZnackaOrganizatora /> : null}
@@ -463,13 +491,13 @@ export default function ZpravaBublina({
                 } ${jenFotky ? "p-1" : "px-3 py-2"} ${jeOptimisticka ? "opacity-70" : ""}`
               : `flex max-w-full flex-col gap-1 rounded-2xl min-[90rem]:block min-[90rem]:rounded-[14px] ${
                   siroka || jenFotky ? "w-full" : ""
-                } ${jenFotky || jenKarta ? "p-1" : siroka ? "p-2.5 min-[90rem]:p-2" : "p-3 min-[90rem]:px-[13px] min-[90rem]:py-[9px]"
-                } ${smazana ? `border border-dashed border-linka bg-transparent ${jeMoje ? "rounded-br-[4px] min-[90rem]:rounded-br-[14px] min-[90rem]:rounded-tr-[4px]" : "rounded-bl-[4px] min-[90rem]:rounded-bl-[14px] min-[90rem]:rounded-tl-[4px]"}` : jeMoje ? "rounded-br-[4px] bg-smrk text-povrch min-[90rem]:rounded-br-[14px] min-[90rem]:rounded-tr-[4px]" : "rounded-bl-[4px] bg-povrch text-inkoust min-[90rem]:rounded-bl-[14px] min-[90rem]:rounded-tl-[4px] min-[90rem]:bg-povrch-2"} ${
+                } ${jenFotky || jenKarta ? "p-1" : siroka ? "p-2.5 min-[90rem]:p-2" : "px-3 py-2 min-[90rem]:px-[13px] min-[90rem]:py-[9px]"
+                } ${smazana ? `border border-dashed border-linka bg-transparent ${rohy}` : jeMoje ? `bg-smrk text-povrch ${rohy}` : `bg-povrch text-inkoust min-[90rem]:bg-povrch-2 ${rohy}`} ${
                   jeOptimisticka ? "opacity-70" : ""
                 }`
           }
         >
-          {!zapis && !jeMoje && !skrytHlavicku ? (
+          {!zapis && !jeMoje && !skrytHlavicku && !bezAutora ? (
             <span aria-hidden="true" className="min-w-0 truncate text-[11.5px] font-semibold text-ink-3 min-[90rem]:hidden">
               {autorPopisek}
             </span>
@@ -521,18 +549,27 @@ export default function ZpravaBublina({
               <time dateTime={zprava.createdAt}>{cas}</time>
             </span>
           )}
+          <div className={casVRadku ? "flex min-w-0 flex-wrap items-end gap-x-2.5" : "contents"}>
           {telo}
           {!zapis && cas.length > 0 ? (
-            <time
-              aria-hidden="true"
-              dateTime={zprava.createdAt}
-              className={`text-[11px] min-[90rem]:hidden ${jenFotky || jenKarta ? "px-1.5 pb-1" : ""} ${jeMoje && !smazana ? "text-[#d5dcc6]" : "text-ink-3"}`}
+            <span
+              className={`flex items-center gap-1.5 text-[11px] min-[90rem]:hidden ${casVRadku ? "ml-auto leading-5" : ""} ${jenFotky || jenKarta ? "px-1.5 pb-1" : ""} ${jeMoje && !smazana ? "text-[#d5dcc6]" : "text-ink-3"}`}
             >
-              {cas}
-            </time>
+              <time aria-hidden="true" dateTime={zprava.createdAt}>
+                {cas}
+              </time>
+              {stav !== null ? <StavZpravyIkona stav={stav} sPoctem={pocetPrectenych} naTmavem className="ml-auto" /> : null}
+            </span>
           ) : null}
+          </div>
         </div>
-        <div className={`bublina-pata flex max-w-full flex-wrap items-center gap-x-2 ${jeMoje ? "flex-row-reverse" : ""}`}>
+        <div className={`bublina-pata flex max-w-full flex-wrap items-center gap-x-2 ${jeMoje ? "flex-row-reverse" : ""} ${
+            // Počítač: uvnitř řady je čas vedle bubliny a ukáže se najetím, pod ní by zprávy odtrhl.
+            pokracuje && !jeOptimisticka
+              ? `min-[90rem]:absolute min-[90rem]:top-1/2 min-[90rem]:m-0 min-[90rem]:w-max min-[90rem]:max-w-none min-[90rem]:-translate-y-1/2 min-[90rem]:flex-nowrap min-[90rem]:opacity-0 min-[90rem]:group-hover/sloupec:opacity-100 min-[90rem]:group-focus-within/sloupec:opacity-100 min-[90rem]:group-data-[akce=true]/sloupec:opacity-100 ${jeMoje ? "min-[90rem]:right-full min-[90rem]:pr-2" : "min-[90rem]:left-full min-[90rem]:pl-2"}`
+              : ""
+          }`}>
+          {stav !== null ? <StavZpravyIkona stav={stav} sPoctem={pocetPrectenych} className="max-[90rem]:hidden" /> : null}
           {cas.length > 0 ? (
             <time aria-hidden="true" dateTime={zprava.createdAt} className="hidden text-[10px] font-medium text-ink-5 min-[90rem]:block">
               {cas}

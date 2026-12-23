@@ -20,10 +20,9 @@ const posluchaci = new Set<Posluchac>();
 export const MAX_SPOJENI_NA_UCET = 6;
 const PING_MS = 25_000;
 
-/** Tell open clients that a conversation changed (new or deleted message). */
-export function oznamZmenuKonverzace(klic: string): void {
+function rozesli(udalost: "zmena" | "stav", klic: string): void {
   const par = ucastniciSoukromeho(klic);
-  const data = `event: zmena\ndata: ${JSON.stringify({ klic })}\n\n`;
+  const data = `event: ${udalost}\ndata: ${JSON.stringify({ klic })}\n\n`;
   for (const posluchac of posluchaci) {
     if (par !== null && !par.includes(posluchac.userId.toLowerCase())) continue;
     try {
@@ -32,6 +31,19 @@ export function oznamZmenuKonverzace(klic: string): void {
       posluchac.zavri();
     }
   }
+}
+
+/** Tell open clients that a conversation changed (new or deleted message). */
+export function oznamZmenuKonverzace(klic: string): void {
+  rozesli("zmena", klic);
+}
+
+/**
+ * Someone received or read the conversation. Separate from `zmena`: that one
+ * makes clients refetch and mark as read, which would loop.
+ */
+export function oznamStavKonverzace(klic: string): void {
+  rozesli("stav", klic);
 }
 
 export function pocetSpojeni(): number {

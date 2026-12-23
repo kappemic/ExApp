@@ -33,7 +33,7 @@ export default function TextZpravy({
   hledat = "",
 }: {
   text: string;
-  /** Vlastní bublina je tmavá, odkazy a zmínky v ní jsou světlé. */
+  /** Vlastní bublina je tmavá, odkazy v ní jsou světlé. Zmínky mají světlý štítek všude. */
   svetlyText: boolean;
   ukazZminky: boolean;
   jmena: Readonly<Record<string, string>>;
@@ -63,9 +63,7 @@ export default function TextZpravy({
           kus.druh === "text" ? (
             <Zvyrazneny key={`${index}-${poradi}`} text={zminkyNaJmena(kus.text, jmena)} hledat={hledat} />
           ) : (
-            <span key={`${index}-${poradi}`} className={`rounded-[5px] px-1 py-px font-semibold [box-decoration-break:clone] ${
-                svetlyText ? "bg-papir/20 text-okr-100" : "bg-mlha text-smrk"
-              }`}>
+            <span key={`${index}-${poradi}`} className="rounded-[5px] bg-mlha px-1 py-px font-semibold text-smrk [box-decoration-break:clone]">
               @{kus.popisek}
             </span>
           ),

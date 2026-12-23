@@ -28,6 +28,7 @@ import {
   type VysledekSlouceni,
 } from "../../lib/zive-vlakno";
 import { poslouchejZmeny, tykaSeKonverzace } from "../../lib/zive-udalosti";
+import { useStavKonverzace } from "../../hooks/useStavKonverzace";
 import { optimistickePrilohy, pridejPrilohy } from "../../lib/prilohy-zpravy";
 import { prizpusobVyskuPole } from "../../lib/vyska-pole";
 import { nactiFotkyVlakna, seskupRadkyVlakna } from "../../lib/chat-fotky";
@@ -237,6 +238,7 @@ export default function DiskuzeBox({
 
   const mojeId: string | null = user?.id ?? null;
   const prihlasen: boolean = user !== null;
+  const stavKonverzace = useStavKonverzace(`expedice:${idVypravy}`, prihlasen);
 
   const nacti = useCallback(async (): Promise<void> => {
     const generace: number = generaceRef.current;
@@ -623,6 +625,8 @@ export default function DiskuzeBox({
                       organizatorId !== null && zprava.autorId === organizatorId
                     }
                     jeMoje={jeMoje}
+                    stavKonverzace={stavKonverzace}
+                    pocetPrectenych
                     akce={akceZprav.akceProRadek(cile)}
                     onAkce={(akce) => akceZprav.spust(akce, cile)}
                     odchazi={odchazejici.has(zprava.id)}
@@ -644,7 +648,7 @@ export default function DiskuzeBox({
               onSubmit={(e) => void naOdeslat(e)}
               /* One writing line under the thread. Safe-area keeps it above the keyboard.
                  Not sticky inside the message scroller, so focus does not jump. */
-              className="min-w-0 pb-[env(safe-area-inset-bottom,0px)] min-[90rem]:border-t min-[90rem]:border-linka min-[90rem]:px-5 min-[90rem]:pb-4 min-[90rem]:pt-3"
+              className="nad-klavesnici min-w-0 pb-[env(safe-area-inset-bottom,0px)] min-[90rem]:border-t min-[90rem]:border-linka min-[90rem]:px-5 min-[90rem]:pb-4 min-[90rem]:pt-3"
             >
               <label htmlFor={composerId} className="sr-only">
                 Napsat vzkaz

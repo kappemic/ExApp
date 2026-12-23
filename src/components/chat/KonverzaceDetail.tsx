@@ -41,6 +41,9 @@ import {
   type VysledekSlouceni,
 } from "../../lib/zive-vlakno";
 import { poslouchejZmeny, tykaSeKonverzace } from "../../lib/zive-udalosti";
+import { useStavKonverzace } from "../../hooks/useStavKonverzace";
+import { partnerSoukromeho } from "../../shared/soukromy-klic";
+import { TlacitkoProfilu } from "../clen/ClenProfil";
 import { optimistickePrilohy } from "../../lib/prilohy-zpravy";
 import { nactiFotkyVlakna, seskupRadkyVlakna } from "../../lib/chat-fotky";
 import { idZeKliceSkupiny } from "../../lib/skupiny-pristup";
@@ -285,6 +288,16 @@ export default function KonverzaceDetail({
       ? prihlasen
       : !jeDulezite || muzePsatDulezite;
   const klic: string = konverzace.key;
+  const stavKonverzace = useStavKonverzace(klic, prihlasen);
+  const partnerId: string | null = currentUserId === null ? null : partnerSoukromeho(klic, currentUserId);
+  const kruhHlavicky: JSX.Element = (
+    <span
+      aria-hidden="true"
+      className="flex size-10 shrink-0 items-center justify-center rounded-full bg-smrk text-sm font-semibold text-povrch min-[90rem]:size-9 min-[90rem]:bg-mlha min-[90rem]:text-[11.5px] min-[90rem]:text-smrk"
+    >
+      {jeSoukrome ? inicialyProAvatar(nazev) : Array.from(nazev.trim()).slice(0, 2).join("").toLocaleUpperCase("cs")}
+    </span>
+  );
   const jmena: Record<string, string> = jmenaPodleId(clenove);
   const maLightroom: boolean =
     jeSoukrome || jeSkupina || jeGlobal || (konverzace.channel === "expedice" && konverzace.expeditionId !== null);
@@ -701,12 +714,13 @@ export default function KonverzaceDetail({
             <Ikona nazev="chevron-left" className="size-[18px]" />
           </button>
         )}
-        <span
-          aria-hidden="true"
-          className="flex size-10 shrink-0 items-center justify-center rounded-full bg-smrk text-sm font-semibold text-povrch min-[90rem]:size-9 min-[90rem]:bg-mlha min-[90rem]:text-[11.5px] min-[90rem]:text-smrk"
-        >
-          {jeSoukrome ? inicialyProAvatar(nazev) : Array.from(nazev.trim()).slice(0, 2).join("").toLocaleUpperCase("cs")}
-        </span>
+        {partnerId !== null ? (
+          <TlacitkoProfilu id={partnerId} jmeno={nazev} className="relative min-h-0! shrink-0 rounded-full! before:absolute before:-inset-1 before:content-['']">
+            {kruhHlavicky}
+          </TlacitkoProfilu>
+        ) : (
+          kruhHlavicky
+        )}
         <div className="flex min-w-0 flex-1 flex-col gap-0.5 min-[90rem]:gap-px">
           <h2
             ref={nadpisRef}
@@ -931,8 +945,9 @@ export default function KonverzaceDetail({
                           </span>
                         </p>
                       )}
-                      <ul className="m-0 min-w-0 list-none space-y-3 p-0 min-[90rem]:space-y-2">
-                        {seskupRadkyVlakna(blok.zpravy).map((radek, index) => {
+                      {/* Telefon: 4 px dělá prázdná patička pod bublinou. */}
+                      <ul className="m-0 min-w-0 list-none p-0 min-[90rem]:space-y-[3px]">
+                        {seskupRadkyVlakna(blok.zpravy).map((radek, index, radky) => {
                           const zprava = radek.druh === "zprava" ? radek.zprava : radek.zpravy[0];
                           if (zprava === undefined) return null;
                           const dalsi = radek.druh === "davka" ? radek.zpravy.slice(1) : [];
@@ -952,6 +967,8 @@ export default function KonverzaceDetail({
                                 zprava.autorId === organizatorId
                               }
                               jeMoje={jeMoje}
+                              stavKonverzace={stavKonverzace}
+                              pocetPrectenych={!jeSoukrome}
                               ukazZminky={jeGlobal}
                               jmena={jmena}
                               akce={akceZprav.akceProRadek(cile)}
@@ -962,6 +979,8 @@ export default function KonverzaceDetail({
                               }
                               hledat={hledany}
                               skrytHlavicku={index > 0}
+                              pokracuje={index < radky.length - 1}
+                              bezAutora={jeSoukrome}
                             />
                           );
                         })}
@@ -975,7 +994,7 @@ export default function KonverzaceDetail({
 
             {/* Composer sits under the thread so history can use the rest of the phone. */}
             <div
-              className="shrink-0 pb-[env(safe-area-inset-bottom,0px)] lg:border-t lg:border-linka lg:px-5 lg:pb-4 lg:pt-3.5"
+              className="nad-klavesnici shrink-0 pb-[env(safe-area-inset-bottom,0px)] lg:border-t lg:border-linka lg:px-5 lg:pb-4 lg:pt-3.5"
             >
               {akceZprav.chyba !== null && (
                 <p role="alert" className="mb-2 min-w-0 break-words px-1 text-[13px] font-semibold text-akcent">

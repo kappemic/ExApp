@@ -49,7 +49,8 @@ import {
 } from "./chyby";
 import { oznameSoukromou, oznameZminky } from "./push";
 import { textSeJmeny } from "./zminky-jmena";
-import { oznamZmenuKonverzace } from "./zive-udalosti";
+import { KLIC_DORUCENI, oznacDorucene } from "./stav-zprav";
+import { oznamStavKonverzace, oznamZmenuKonverzace } from "./zive-udalosti";
 import {
   FOTKY_NEJSOU_NASTAVENE_ZPRAVA,
   ctiR2Nastaveni,
@@ -1012,6 +1013,7 @@ export function registrujDiskuzi(app: Express): void {
         }
         const telo: KonverzaceListResponse = { konverzace: hotove };
         res.json(telo);
+        if (session !== null) void oznacDorucene(db, session.id, hotove, precteni[KLIC_DORUCENI]);
       } catch {
         vnitrniChyba(res);
       }
@@ -1071,6 +1073,7 @@ export function registrujDiskuzi(app: Express): void {
             }
             const odpoved: OznacPrecteniResponse = { lastReadAt: ted.toISOString() };
             res.json(odpoved);
+            oznamStavKonverzace(key);
           } catch {
             vnitrniChyba(res);
           }
@@ -1225,6 +1228,7 @@ export function registrujDiskuzi(app: Express): void {
               lastReadAt: ted.toISOString(),
             };
             res.json(telo);
+            oznamStavKonverzace(konverzaceKlicExpedice(id));
           } catch {
             vnitrniChyba(res);
           }

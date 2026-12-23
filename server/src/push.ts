@@ -249,7 +249,8 @@ export async function oznameSoukromou(vstup: {
 }): Promise<void> {
   await bezpecne(async () => {
     const text = await textSeJmeny(vstup.text);
-    await odesli([vstup.partnerId], teloSoukrome({ autorJmeno: vstup.autorJmeno, text, klic: vstup.klic }));
+    const telo = teloSoukrome({ autorJmeno: vstup.autorJmeno, text, klic: vstup.klic });
+    await odesli([vstup.partnerId], { ...telo, klic: vstup.klic });
   });
 }
 
