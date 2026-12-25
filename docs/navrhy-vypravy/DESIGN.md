@@ -6,7 +6,7 @@ Platí pro `/vypravy` a pro dialogy, které ta stránka otevře. Zdroj pravdy je
 
 ## 1. Věta
 
-Krémový list (`papir`), olivová značka (`smrk`), terracottová hlavní akce (`akcent`). Písmo Albert Sans na text, úzké Big Shoulders Display na nadpisy. Tvary jsou zaoblené (~16 px u menu a panelů). Prázdné stavy a aktivní řádky drží světle šalvějové `mlha`. Karty a dialogy sedí na `povrch`.
+Krémový list (`papir`), olivová značka (`smrk`), terracottová hlavní akce (`akcent`). Písmo Figtree na text, National Park na nadpisy. Tvary jsou zaoblené (~16 px u menu a panelů). Prázdné stavy a aktivní řádky drží světle šalvějové `mlha`. Karty a dialogy sedí na `povrch`.
 
 ## 2. Barvy
 
@@ -30,8 +30,8 @@ Tokeny jsou v `@theme` v `src/index.css`. Na `bg-okr` je vždy `text-inkoust`, n
 
 ## 3. Písmo
 
-- Text: Albert Sans (`--font-sans`).
-- Nadpisy `h1`–`h3`: Big Shoulders Display (`--font-display`), v `src/pisma.css` zvětšené přes `size-adjust: 130%`, `letter-spacing: 0`. Malé verzálkové popisky v `h2`/`h3` mají `font-sans`.
+- Text: Figtree (`--font-sans`).
+- Nadpisy `h1`–`h3`: National Park (`--font-display`), `letter-spacing: -0.01em`. Malé verzálkové popisky v `h2`/`h3` mají `font-sans`.
 - Vstupy mají `16px`, ať iOS nepřibližuje.
 - Časy a počty mají `tabular-nums`.
 - Dotykový cíl běžného tlačítka je 44 px. Výjimka je značka u zprávy (tři tečky): malá, bez rámečku, `32px`.

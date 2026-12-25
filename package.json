@@ -43,8 +43,8 @@
   },
   "homepage": "https://github.com/kappemic/ExApp#readme",
   "dependencies": {
-    "@fontsource-variable/albert-sans": "^5.3.0",
-    "@fontsource-variable/big-shoulders-display": "^5.3.0",
+    "@fontsource-variable/figtree": "^5.3.1",
+    "@fontsource-variable/national-park": "^5.3.1",
     "bcryptjs": "^3.0.3",
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.5",

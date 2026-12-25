@@ -56,10 +56,10 @@
   --text-3xl--line-height: normal;
   --text-4xl--line-height: normal;
 
-  --font-sans: "Albert Sans Variable", "Segoe UI", system-ui, -apple-system,
+  --font-sans: "Figtree Variable", "Segoe UI", system-ui, -apple-system,
     "Helvetica Neue", Arial, sans-serif;
-  --font-display: "Big Shoulders Display Variable", "Bahnschrift", "Arial Narrow",
-    "Albert Sans Variable", system-ui, sans-serif;
+  --font-display: "National Park Variable", "Figtree Variable", "Segoe UI",
+    system-ui, sans-serif;
 }
 
 /* Vršek na telefonu: pod stavovým řádkem (čas, baterie) je tmavá obloha a z ní
@@ -118,12 +118,11 @@
 
   /* Nadpisy v display písmu. :where() drží nulovou specificitu,
      takže utility třídy i deníkové styly (.nocturne) mají přednost.
-     Vlastní font-size-adjust: zděděná hodnota by se řídila Albert Sans, ne Big Shoulders.
-     Úzké písmo nesnese záporné prostrkání, proto 0. */
+     Vlastní font-size-adjust: zděděná hodnota by se řídila Figtree, ne National Park. */
   :where(h1, h2, h3) {
     font-family: var(--font-display);
     font-size-adjust: from-font;
-    letter-spacing: 0;
+    letter-spacing: -0.01em;
   }
 
   ::selection {
