@@ -19,6 +19,7 @@ import {
   smazSoukromaData,
   smazUcet,
   ulozUcet,
+  zmenilSeUcet,
   type DvojiUloziste,
   type Uloziste,
 } from "../src/lib/ulozeny-ucet";
@@ -386,5 +387,32 @@ describe("napojení v klientovi", () => {
     const prehled = zdroj("src/hooks/useKonverzacePrehled.tsx");
     expect(prehled).toContain("idUctu === null ? [] : ctiKonverzaceZCache()");
     expect(prehled).toContain("useState<ApiKonverzace[]>([])");
+  });
+});
+
+describe("dvě otevřená okna", () => {
+  const zapis = (ucet: ApiUser, cas: number): string | null => {
+    const u = telefon();
+    ulozUcet(ucet, cas, u);
+    return u.trvale.getItem(KLIC_UCTU);
+  };
+
+  it("nový čas ověření téhož účtu druhé okno nebudí", () => {
+    expect(zmenilSeUcet(zapis(UCET, 1), zapis(UCET, 2))).toBe(false);
+  });
+
+  it("jiný účet, nová role, přihlášení i odhlášení ano", () => {
+    const puvodni = zapis(UCET, 1);
+    expect(zmenilSeUcet(puvodni, zapis({ ...UCET, id: "ucet-b" }, 1))).toBe(true);
+    expect(zmenilSeUcet(puvodni, zapis({ ...UCET, isAdmin: !UCET.isAdmin }, 1))).toBe(true);
+    expect(zmenilSeUcet(null, puvodni)).toBe(true);
+    expect(zmenilSeUcet(puvodni, null)).toBe(true);
+    expect(zmenilSeUcet("poškozeno", puvodni)).toBe(true);
+  });
+
+  it("useAuth podle toho rozhoduje v posluchači úložiště", () => {
+    expect(readFileSync("src/hooks/useAuth.ts", "utf8")).toContain(
+      "zmenilSeUcet(udalost.oldValue, udalost.newValue)",
+    );
   });
 });

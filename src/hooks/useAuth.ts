@@ -64,6 +64,7 @@ import {
   smazSoukromaData,
   smazUcet,
   ulozUcet,
+  zmenilSeUcet,
 } from "../lib/ulozeny-ucet";
 
 /**
@@ -999,6 +1000,8 @@ export function AuthProvider({ children }: { children: ReactNode }): JSX.Element
         generaceRef.current += 1;
         setUser(null);
         setBezOvereni(false);
+      } else if (!zmenilSeUcet(udalost.oldValue, udalost.newValue)) {
+        return;
       }
       void overZnovu();
     };

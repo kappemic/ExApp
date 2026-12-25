@@ -162,6 +162,21 @@ export function nactiUcet(
   return null;
 }
 
+/**
+ * Zapsalo druhé okno jiný účet? Každé ověření přepíše čas `overeno`, a kdyby
+ * na něj okna reagovala dalším ověřením, budila by se navzájem donekonečna.
+ */
+export function zmenilSeUcet(predtim: string | null, potom: string | null): boolean {
+  if (predtim === null || potom === null) return predtim !== potom;
+  try {
+    const ucet = (zapis: string): string =>
+      JSON.stringify((JSON.parse(zapis) as { user?: unknown } | null)?.user);
+    return ucet(predtim) !== ucet(potom);
+  } catch {
+    return true;
+  }
+}
+
 export function smazUcet(u: DvojiUloziste = ulozisteProhlizece()): void {
   smaz(u.trvale, KLIC_UCTU);
   smaz(u.relace, KLIC_UCTU);
