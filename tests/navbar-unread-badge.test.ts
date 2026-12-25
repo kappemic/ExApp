@@ -1,6 +1,6 @@
 /**
  * tests/navbar-unread-badge.test.ts — Fáze 5, Krok 2: badge v Navbar.
- * Bez DB, bez HTTP, bez jsdom: čistá logika `spocitejNeprectene` +
+ * Bez DB, bez HTTP, bez jsdom: čistá logika
  * `popisekNeprectenych` a zdroj-kontrakt `Navbar.tsx` (hook je jediný
  * zdroj pravdy, žádný hardcoded počet, tečka jen při unread > 0,
  * dynamický aria-label, reuse NeprectenaTecka, mobil + desktop sjednoceno).
@@ -12,7 +12,6 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
   popisekNeprectenych,
-  spocitejNeprectene,
 } from "../src/hooks/useUnreadExpeditions";
 
 const ADRESAR_TESTU: string = dirname(fileURLToPath(import.meta.url));
@@ -20,29 +19,6 @@ const ADRESAR_TESTU: string = dirname(fileURLToPath(import.meta.url));
 function ctiZdroj(relativniCesta: string): string {
   return readFileSync(join(ADRESAR_TESTU, "..", relativniCesta), "utf8");
 }
-
-describe("spocitejNeprectene — součet badge vedle jeNeprectene", () => {
-  it("prázdná mapa = 0 (tečka zhasnutá)", () => {
-    expect(spocitejNeprectene(new Map<string, boolean>())).toBe(0);
-  });
-
-  it("počítá jen true (false a chybějící klíč nesvítí)", () => {
-    const mapa = new Map<string, boolean>([
-      ["a", true],
-      ["b", false],
-      ["c", true],
-    ]);
-    expect(spocitejNeprectene(mapa)).toBe(2);
-  });
-
-  it("vše přečteno = 0 (zhasne bez refreshi po eventu)", () => {
-    const mapa = new Map<string, boolean>([
-      ["a", false],
-      ["b", false],
-    ]);
-    expect(spocitejNeprectene(mapa)).toBe(0);
-  });
-});
 
 describe("popisekNeprectenych — česká pluralizace pro aria-label", () => {
   it("0 = žádné nepřečtené zprávy", () => {
@@ -67,11 +43,6 @@ describe("popisekNeprectenych — česká pluralizace pro aria-label", () => {
 describe("Navbar zdroj-kontrakt — badge na živých datech", () => {
   const navbar: string = ctiZdroj("src/components/Navbar/Navbar.tsx");
   const hook: string = ctiZdroj("src/hooks/useUnreadExpeditions.ts");
-
-  it("helper spocitejNeprectene žije vedle jeNeprectene", () => {
-    expect(hook).toContain("export function spocitejNeprectene");
-    expect(hook).toContain("export function jeNeprectene");
-  });
 
   it("Navbar bere přehled konverzací (kolečko i bez otevření chatu)", () => {
     expect(navbar).toContain("useKonverzacePrehled");

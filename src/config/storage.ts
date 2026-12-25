@@ -7,9 +7,8 @@
  * - Minimum: URL-based řešení — admin vloží veřejnou URL fotky + popis,
  *   server uloží jen URL do `photos` (sloupec `url`, nikdy blob — viz
  *   drizzle/schema/photos.ts). Náhled je obyčejné `<img loading="lazy">`.
- * - Pozdější binární upload: `neon.ts` už deklaruje privátní bucket `app`;
- *   pro fotky se přidá `expedition-photos` s `access: "public_read"` a klient
- *   `Files` (`files-sdk/neon`) přes `StorageProvider.nahrajSoubor()`.
+ * - Binární upload mezitím vznikl na serveru nad Cloudflare R2
+ *   (`server/src/r2-fotky.ts`), ne přes `StorageProvider.nahrajSoubor()`.
  *   Rozhraní níže je připravené — URL režim je jeho nejjednodušší implementace.
  *
  * Veřejné (smí do klienta): jen názvy bucketu a limity, nikdy secrety.

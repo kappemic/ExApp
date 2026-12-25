@@ -4,7 +4,7 @@
  * GET /api/expeditions čte živou tabulku `expeditions` (7 řádků),
  * nikdy mocky ani build-time snapshot. Nevalidní DB řádek se přeskočí
  * (stejný fail-safe jako scripts/sync-readmodel.ts) — prázdný snapshot
- * by znamenal ExpeditionEmpty, proto radši méně než pád.
+ * by znamenal prázdný stav, proto radši méně než pád.
  *
  * Krok 3b: write cesty (POST/PATCH/DELETE, účast, uzavření) sdílí
  * `vytvorSlugExpedice`, `toApiUcastnik` a počítání obsazenosti

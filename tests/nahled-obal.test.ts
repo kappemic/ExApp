@@ -111,7 +111,7 @@ describe("getExpeditions — nahledFotkaId", () => {
 });
 
 describe("obálka a lightbox — zdroj", () => {
-  const karta = cti("src/components/expeditions/ExpeditionCard.tsx");
+  const karta = cti("src/components/vypravy-nahled/VypravaKarta.tsx");
   const modal = cti("src/components/expeditions/ExpeditionModal.tsx");
   const fotky = cti("src/components/expeditions/ExpeditionPhotos.tsx");
   const lightbox = cti("src/components/expeditions/FotkyLightbox.tsx");
@@ -119,7 +119,7 @@ describe("obálka a lightbox — zdroj", () => {
   const seznam = cti("server/src/vypravy-routes.ts");
 
   it("karta i hlavička modalu kreslí náhled a jeden společný podklad", () => {
-    expect(karta).toContain("aspect-[16/9]");
+    expect(karta).toContain("aspect-[3/2]");
     expect(karta).toContain("VypravaNahled");
     expect(karta).toContain("useNahledFotkaId");
     // Closed trips show their own cover. Others use a borrowed photo over the same plain stand-in.

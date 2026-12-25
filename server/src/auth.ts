@@ -256,17 +256,6 @@ function ctiTrioZRadku(radek: DbUserRow): ClenskyProfil {
   return { clenstvi, funkce, isAdmin: radek.isAdmin };
 }
 
-/** True when no row has is_admin. The public codes route does not call this. */
-export async function jeSystemBezAdmina(): Promise<boolean> {
-  const db = getDb();
-  const admini = await db
-    .select({ id: users.id })
-    .from(users)
-    .where(sql`${users.isAdmin} = TRUE`)
-    .limit(1);
-  return admini.length === 0;
-}
-
 async function najdiUzivatelePodleId(id: string): Promise<DbUserRow | null> {
   const db = getDb();
   const nalezeni = await db.select().from(users).where(sql`${users.id} = ${id}::uuid`).limit(1);

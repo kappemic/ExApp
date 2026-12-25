@@ -22,10 +22,10 @@ import { jeRecord } from "./api-odpoved";
  *    (server-only script `scripts/sync-readmodel.ts`), jinak mocky.
  *
  * Mapování UI stavů (vzhled se nemění, komponenty už existují):
- * - loading  → `ExpeditionSkeleton`
+ * - loading  → kostra seznamu
  * - DB down (fallback s `errorCode`) → normální list + `source` k dispozici
  *   pro budoucí badge (zatím se badge nezobrazuje)
- * - prázdno (`data.length === 0`) → `ExpeditionEmpty`
+ * - prázdno (`data.length === 0`) → prázdný stav
  */
 
 import generatedSnapshot from "../data/expeditions.generated.json";
@@ -58,9 +58,6 @@ export interface ExpeditionsResult {
   /** Stránkování ze serveru (`GET /api/expeditions?page&pageSize`). Bez query chybí. */
   pagination?: Strankovani;
 }
-
-/** Stav pro budoucí async UI (Krok 6+). Dnes ho konzumuje jen `useExpeditions`. */
-export type ExpeditionsUiStav = "loading" | "ready" | "prazdno" | "nedostupny";
 
 const PLATNE_STAVY: readonly string[] = ["volno", "skoro plno", "proběhlá"];
 const ISO_DATUM = /^\d{4}-\d{2}-\d{2}$/;
@@ -243,7 +240,7 @@ export function getExpeditionsSync(): ExpeditionsResult {
  * (`GET {VITE_API_BASE_URL}/api/expeditions`, veřejné, bez secretu),
  * při jakémkoliv selhání padá zpět na `getExpeditionsSync()`.
  * Nikdy nevyhazuje. Prázdná DB vrátí prázdné pole se `source: "db"`
- * (UI pak ukáže `ExpeditionEmpty` – zdrojem pravdy je server).
+ * (UI pak ukáže prázdný stav – zdrojem pravdy je server).
  * Volitelný `query` staví `?stav&page&pageSize` dle kontraktu
  * (`expediceListUrl`); bez něj chování beze změny. `pagination` z
  * odpovědi se předává dál, jinak chybí (aditivní).
@@ -286,20 +283,4 @@ export async function getExpeditions(
     generatedAt: new Date().toISOString(),
     ...(pagination === undefined ? {} : { pagination }),
   };
-}
-
-/** Odvození UI stavu z výsledku – jediná pravda pro loading / DB down / prázdno. */
-export function toUiStav(
-  faze: "loading" | "hotovo",
-  vysledek: ExpeditionsResult | null,
-): ExpeditionsUiStav {
-  if (faze === "loading" || vysledek === null) return "loading";
-  if (vysledek.data.length === 0) return "prazdno";
-  // Fallback sice zobrazí mocky (nedostupnost DB), ale list zůstává plný,
-  // takže "nedostupny" znamená jen: prázdno + zároveň chyba snapshotu.
-  // Dnes snapshot nikdy není prázdný bez fallback dat, větev je pro úplnost.
-  if (vysledek.source === "mock-fallback" && vysledek.errorCode !== undefined && vysledek.data.length === 0) {
-    return "nedostupny";
-  }
-  return "ready";
 }

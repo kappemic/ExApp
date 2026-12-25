@@ -23,7 +23,6 @@ import {
   jeZebrickyOdpoved,
   zebrickyListUrl,
 } from "../src/shared/api-types";
-import { agregujZebricek } from "../server/src/zebricky";
 import { getZebricek } from "../src/lib/zebricky-api";
 
 function dobryRadek(
@@ -109,116 +108,6 @@ describe("jeZebrickyOdpoved (bez PII kromě jmeno)", () => {
     expect(
       jeZebrickyOdpoved({ zebricky: null, obdobi: "celkem" }),
     ).toBe(false);
-  });
-});
-
-describe("agregujZebricek (čistá agregace, deterministické pořadí)", () => {
-  function vstup(
-    userId: string,
-    jmeno: string,
-    km: number | null,
-    datum: string,
-    pocet: number,
-  ): Array<{ userId: string; jmeno: string; km: number | null; datum: string }> {
-    const radky: Array<{
-      userId: string;
-      jmeno: string;
-      km: number | null;
-      datum: string;
-    }> = [];
-    for (let i = 0; i < pocet; i += 1) {
-      radky.push({ userId, jmeno, km, datum });
-    }
-    return radky;
-  }
-
-  it("řadí účast DESC před km DESC (účast > km)", () => {
-    const vysledek = agregujZebricek(
-      [
-        ...vstup("u1", "Bára", 100, "2026-05-01", 1),
-        ...vstup("u2", "Anna", 10, "2026-05-01", 2),
-      ],
-      "celkem",
-    );
-    expect(vysledek.length).toBe(2);
-    expect(vysledek[0]?.jmeno).toBe("Anna");
-    expect(vysledek[0]?.vypravy).toBe(2);
-    expect(vysledek[1]?.jmeno).toBe("Bára");
-  });
-
-  it("při rovnosti účastí rozhodují km DESC", () => {
-    const vysledek = agregujZebricek(
-      [
-        ...vstup("u1", "Bára", 10, "2026-05-01", 2),
-        ...vstup("u2", "Anna", 99.9, "2026-05-01", 2),
-      ],
-      "celkem",
-    );
-    expect(vysledek[0]?.jmeno).toBe("Anna");
-    expect(vysledek[0]?.km).toBeCloseTo(199.8, 5);
-  });
-
-  it("tie-break jmeno ASC = deterministické pořadí", () => {
-    const vysledek = agregujZebricek(
-      [
-        ...vstup("u1", "Cyril", 10, "2026-05-01", 1),
-        ...vstup("u2", "Anna", 10, "2026-05-01", 1),
-        ...vstup("u3", "Bára", 10, "2026-05-01", 1),
-      ],
-      "celkem",
-    );
-    expect(vysledek.map((radek) => radek.jmeno)).toEqual([
-      "Anna",
-      "Bára",
-      "Cyril",
-    ]);
-  });
-
-  it("filtr roku počítá jen výpravy daného roku", () => {
-    const vysledek = agregujZebricek(
-      [
-        ...vstup("u1", "Anna", 10, "2025-06-01", 2),
-        ...vstup("u1", "Anna", 10, "2026-06-01", 1),
-        ...vstup("u2", "Bára", 5, "2026-06-01", 1),
-      ],
-      "2026",
-    );
-    const anna = vysledek.find((radek) => radek.jmeno === "Anna");
-    expect(anna?.vypravy).toBe(1);
-    expect(anna?.km).toBeCloseTo(10, 5);
-    // Oba mají 1 účast v 2026 — Bára má méně km, Anna první.
-    expect(vysledek[0]?.jmeno).toBe("Anna");
-  });
-
-  it("null km = nespárováno → do součtu 0", () => {
-    const vysledek = agregujZebricek(
-      vstup("u1", "Anna", null, "2026-05-01", 2),
-      "celkem",
-    );
-    expect(vysledek[0]?.vypravy).toBe(2);
-    expect(vysledek[0]?.km).toBe(0);
-  });
-
-  it("prázdný vstup = prázdný žebříček", () => {
-    expect(agregujZebricek([], "celkem")).toEqual([]);
-  });
-
-  it("LIMIT 50 (nejvýš 50 řádků)", () => {
-    const radky: Array<{
-      userId: string;
-      jmeno: string;
-      km: number | null;
-      datum: string;
-    }> = [];
-    for (let i = 0; i < 60; i += 1) {
-      radky.push({
-        userId: `u${i}`,
-        jmeno: `Člen ${String(i).padStart(2, "0")}`,
-        km: 1,
-        datum: "2026-05-01",
-      });
-    }
-    expect(agregujZebricek(radky, "celkem").length).toBe(50);
   });
 });
 

@@ -1,7 +1,7 @@
 /**
  * tests/neprectena-tecka.test.ts — Fáze 5, Krok 3: tečka nepřečtené diskuze.
  * Bez DB, bez HTTP, bez jsdom (repo nemá testing-library):
- * zdroj-kontrakt nad 7 soubory + čistá pravidla viditelnosti.
+ * zdroj-kontrakt nad soubory + čistá pravidla viditelnosti.
  * Pokrývá zadání: 8–10px červená tečka, aria-label="Nepřečtené zprávy",
  * role="status", kontrast + ne jen barvou, mimo tap-target, 360px,
  * 3 místa synchronně (karta / modal Diskuze / nástěnka),
@@ -26,8 +26,6 @@ function bezAny(zdroj: string): void {
 }
 
 const TECKA = "src/components/chat/NeprectenaTecka.tsx";
-const KARTA = "src/components/expeditions/ExpeditionCard.tsx";
-const SEZNAM = "src/components/expeditions/ExpeditionList.tsx";
 const STRANKA = "src/pages/VypravyNahledPage.tsx";
 const MODAL = "src/components/expeditions/ExpeditionModal.tsx";
 const NASTENKA = "src/pages/ChatPage.tsx";
@@ -70,29 +68,6 @@ describe("Dot komponenta — velikost, kontrast, čtečka", () => {
 
   it("nese kontext výpravy pro čtečku a nemá zakázaný typ", () => {
     expect(zdroj).toContain("nazevVypravy");
-    bezAny(zdroj);
-  });
-});
-
-describe("Karta + seznam — tečka mimo tap-target", () => {
-  it("ExpeditionCard přijímá neprecteno a renderuje tečku vedle názvu", () => {
-    const zdroj: string = ctiZdroj(KARTA);
-    expect(zdroj).toContain("neprecteno");
-    expect(zdroj).toContain("NeprectenaTecka");
-    expect(zdroj).toContain("nazevVypravy={expedice.nazev}");
-    // Tap-target Detailu zůstává 44px, tečka je mimo něj (pt-1.5 u názvu).
-    expect(zdroj).toContain("min-h-[44px]");
-    expect(zdroj).toContain("pt-1.5");
-    // Mrtvý obal aria-hidden="false" je odstraněn (no-op, matoucí).
-    expect(zdroj).not.toContain('aria-hidden="false"');
-    bezAny(zdroj);
-  });
-
-  it("ExpeditionList předává mapu unread na karty (chybí klíč = přečteno)", () => {
-    const zdroj: string = ctiZdroj(SEZNAM);
-    expect(zdroj).toContain("neprectene?: ReadonlyMap<string, boolean>");
-    expect(zdroj).toContain("neprectene?.get(exp.id) === true");
-    expect(zdroj).toContain("neprecteno={");
     bezAny(zdroj);
   });
 });
@@ -188,8 +163,8 @@ describe("česky, strict, bez reloadu", () => {
     expect(box).toContain("oznacVlaknoJakoPrectene");
   });
 
-  it("žádný ze 7 souborů neobsahuje any", () => {
-    for (const cesta of [TECKA, KARTA, SEZNAM, STRANKA, MODAL, NASTENKA, BOX]) {
+  it("žádný ze souborů neobsahuje any", () => {
+    for (const cesta of [TECKA, STRANKA, MODAL, NASTENKA, BOX]) {
       bezAny(ctiZdroj(cesta));
     }
   });

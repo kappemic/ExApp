@@ -40,6 +40,17 @@ import {
   type StatistikaRadek,
 } from "./statistiky";
 
+/** `?obdobi`: `celkem` (also missing or empty) or a year. Null = invalid. */
+function ctiObdobi(surove: unknown): string | null {
+  if (surove === undefined) return "celkem";
+  if (typeof surove !== "string") return null;
+  const ciste = surove.trim();
+  if (ciste === "celkem" || ciste.length === 0) return "celkem";
+  if (!/^\d{4}$/.test(ciste)) return null;
+  const rok = Number(ciste);
+  return rok >= 2000 && rok <= 2100 ? ciste : null;
+}
+
 export function registrujStatistiky(app: Express): void {
   /* ------------------------------------------------------------------ */
   /* Krok 3 Fáze 4 — GET /api/statistiky/moje (USER, session-scoped).     */
@@ -156,34 +167,12 @@ export function registrujStatistiky(app: Express): void {
       await vyzadujPrihlaseni(req, res, () => {
         void (async (): Promise<void> => {
           try {
-        const dotaz = req.query as { obdobi?: unknown };
-        const surove: unknown = dotaz.obdobi;
-        let obdobi = "celkem";
-        if (surove !== undefined) {
-          if (typeof surove !== "string") {
-            posliChybu(res, "VALIDATION_ERROR", "Zkontroluj zvýrazněná pole.", {
-              obdobi: ["Období musí být „celkem“, nebo rok ve tvaru RRRR."],
-            });
-            return;
-          }
-          const ciste = surove.trim();
-          if (ciste === "celkem" || ciste.length === 0) {
-            obdobi = "celkem";
-          } else if (/^\d{4}$/.test(ciste)) {
-            const rok = Number(ciste);
-            if (!Number.isInteger(rok) || rok < 2000 || rok > 2100) {
-              posliChybu(res, "VALIDATION_ERROR", "Zkontroluj zvýrazněná pole.", {
-                obdobi: ["Období musí být „celkem“, nebo rok ve tvaru RRRR."],
-              });
-              return;
-            }
-            obdobi = ciste;
-          } else {
-            posliChybu(res, "VALIDATION_ERROR", "Zkontroluj zvýrazněná pole.", {
-              obdobi: ["Období musí být „celkem“, nebo rok ve tvaru RRRR."],
-            });
-            return;
-          }
+        const obdobi = ctiObdobi(req.query["obdobi"]);
+        if (obdobi === null) {
+          posliChybu(res, "VALIDATION_ERROR", "Zkontroluj zvýrazněná pole.", {
+            obdobi: ["Období musí být „celkem“, nebo rok ve tvaru RRRR."],
+          });
+          return;
         }
 
         const db = getDb();
@@ -295,34 +284,12 @@ export function registrujStatistiky(app: Express): void {
       await vyzadujPrihlaseni(req, res, () => {
         void (async (): Promise<void> => {
           try {
-        const dotaz = req.query as { obdobi?: unknown };
-        const surove: unknown = dotaz.obdobi;
-        let obdobi = "celkem";
-        if (surove !== undefined) {
-          if (typeof surove !== "string") {
-            posliChybu(res, "VALIDATION_ERROR", "Zkontroluj zvýrazněná pole.", {
-              obdobi: ["Období musí být „celkem“, nebo rok ve tvaru RRRR."],
-            });
-            return;
-          }
-          const ciste = surove.trim();
-          if (ciste === "celkem" || ciste.length === 0) {
-            obdobi = "celkem";
-          } else if (/^\d{4}$/.test(ciste)) {
-            const rok = Number(ciste);
-            if (!Number.isInteger(rok) || rok < 2000 || rok > 2100) {
-              posliChybu(res, "VALIDATION_ERROR", "Zkontroluj zvýrazněná pole.", {
-                obdobi: ["Období musí být „celkem“, nebo rok ve tvaru RRRR."],
-              });
-              return;
-            }
-            obdobi = ciste;
-          } else {
-            posliChybu(res, "VALIDATION_ERROR", "Zkontroluj zvýrazněná pole.", {
-              obdobi: ["Období musí být „celkem“, nebo rok ve tvaru RRRR."],
-            });
-            return;
-          }
+        const obdobi = ctiObdobi(req.query["obdobi"]);
+        if (obdobi === null) {
+          posliChybu(res, "VALIDATION_ERROR", "Zkontroluj zvýrazněná pole.", {
+            obdobi: ["Období musí být „celkem“, nebo rok ve tvaru RRRR."],
+          });
+          return;
         }
 
         const db = getDb();
