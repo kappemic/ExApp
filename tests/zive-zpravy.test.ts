@@ -11,8 +11,10 @@ import {
   INTERVAL_ZIVYCH_ZPRAV_MS,
   ODCHOD_ZPRAVY_MS,
   PRAH_DNA_PX,
+  chybiZpravyMezi,
   dobaOdchoduZpravy,
   odeberZpravu,
+  pridejStarsi,
   vratZpravu,
   vyhodnotSlouceni,
   vlaknaSeLisi,
@@ -20,7 +22,6 @@ import {
   maScrollovatNaNove,
   slucVlakno,
 } from "../src/lib/zive-vlakno";
-import { orezStrankuZprav } from "../server/src/diskuze";
 
 const ADRESAR_TESTU: string = dirname(fileURLToPath(import.meta.url));
 
@@ -143,17 +144,19 @@ describe("slucVlakno", () => {
   });
 });
 
-describe("orezStrankuZprav", () => {
-  it("bez tail bere nejstarší stránku, s tail poslední", () => {
-    const vlakno: ApiZprava[] = [
-      zprava({ id: "z1", createdAt: "2026-10-14T10:00:00.000Z" }),
-      zprava({ id: "z2", createdAt: "2026-10-14T10:01:00.000Z" }),
-      zprava({ id: "z3", createdAt: "2026-10-14T10:02:00.000Z" }),
-    ];
-    expect(orezStrankuZprav(vlakno, 2, null, false).zpravy.map((z) => z.id)).toEqual(["z1", "z2"]);
-    expect(orezStrankuZprav(vlakno, 2, null, false).nextCursor).toBe("z2");
-    expect(orezStrankuZprav(vlakno, 2, null, true).zpravy.map((z) => z.id)).toEqual(["z2", "z3"]);
-    expect(orezStrankuZprav(vlakno, 2, null, true).nextCursor).toBeNull();
+describe("starší stránky vlákna", () => {
+  const z = (n: number): ApiZprava => zprava({ id: `z${n}`, createdAt: `2026-10-14T10:0${n}:00.000Z` });
+
+  it("vloží starší zprávy před vlákno, bez duplicit a bez skrytých", () => {
+    const vysledek = pridejStarsi([z(4), z(5)], [z(1), z(2), z(3), z(4)], new Set(["z2"]));
+    expect(vysledek.map((polozka) => polozka.id)).toEqual(["z1", "z3", "z4", "z5"]);
+  });
+
+  it("pozná, že nejnovější stránka na zobrazené zprávy nenavazuje", () => {
+    expect(chybiZpravyMezi([z(1), z(2)], [z(5), z(6)], "z5")).toBe(true);
+    expect(chybiZpravyMezi([z(1), z(5)], [z(5), z(6)], "z5")).toBe(false);
+    expect(chybiZpravyMezi([z(1)], [z(5)], null)).toBe(false);
+    expect(chybiZpravyMezi([z(1)], [], "z5")).toBe(false);
   });
 });
 

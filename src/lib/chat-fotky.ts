@@ -29,17 +29,17 @@ export function fotkyZeZprav(zpravy: readonly ApiZprava[]): ChatFotka[] {
   return fotky;
 }
 
-/**
- * Walks an ascending thread until `nextCursor` is empty.
- * Callers that already return the whole thread finish in one step.
- */
+/** Safety stop, 20 000 messages at 100 per page. */
+const MAX_STRANEK_FOTEK = 200;
+
+/** Walks an ascending thread until `nextCursor` is empty. */
 export async function nactiFotkyVlakna(
   nactiStranku: (cursor?: string) => Promise<DiskuzeVysledek<ZpravyListResponse>>,
 ): Promise<{ ok: true; fotky: ChatFotka[] } | { ok: false; chyba: string }> {
   const zpravy: ApiZprava[] = [];
   let cursor: string | undefined;
   const videne = new Set<string>();
-  for (let krok = 0; krok < 40; krok += 1) {
+  for (let krok = 0; krok < MAX_STRANEK_FOTEK; krok += 1) {
     const vysledek = await nactiStranku(cursor);
     if (!vysledek.ok) return { ok: false, chyba: vysledek.chyba };
     zpravy.push(...vysledek.data.zpravy);

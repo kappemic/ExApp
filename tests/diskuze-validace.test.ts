@@ -5,7 +5,7 @@
  * - `validujZpravu` — text 1–1000 po trimu, chyby ve tvaru pole → české hlášky,
  *   XSS payload validací PROJDE (ukládá se raw, escapuje se až při renderu).
  * - `toApiZprava` — DB řádek → ApiZprava (fail-safe null, raw text bez escapování).
- * - rate-limit 10/min/ip (`smiPoslatZpravu` + `resetDiskuzeLimitu`).
+ * - rate-limit 10/min na účet (`smiPoslatZpravu` + `resetDiskuzeLimitu`).
  * - kontrakt § Diskuze — cesty, meze VALIDACE, české VALIDACNI_ZPRAVY,
  *   guardy `jeApiZprava` / `jeZpravyOdpoved`, matice oprávnění.
  * Strict TS, žádný zakázaný typ.
@@ -147,33 +147,33 @@ describe("toApiZprava (DB řádek → ApiZprava)", () => {
   });
 });
 
-describe("rate-limit diskuze (10/min/ip)", () => {
+describe("rate-limit diskuze (10/min na účet)", () => {
   it("prvních 10 zpráv projde, 11. je odmítnuta", () => {
     resetDiskuzeLimitu();
-    const ip = "test-ip-10-za-minutu";
+    const ucet = "test-ucet-10-za-minutu";
     for (let i = 0; i < 10; i += 1) {
-      expect(smiPoslatZpravu(ip, 1_000_000 + i * 1_000)).toBe(true);
+      expect(smiPoslatZpravu(ucet, 1_000_000 + i * 1_000)).toBe(true);
     }
-    expect(smiPoslatZpravu(ip, 1_000_000 + 10 * 1_000)).toBe(false);
+    expect(smiPoslatZpravu(ucet, 1_000_000 + 10 * 1_000)).toBe(false);
   });
 
-  it("jiná IP má vlastní limit", () => {
+  it("jiný účet má vlastní limit", () => {
     resetDiskuzeLimitu();
     const zaklad = 2_000_000;
     for (let i = 0; i < 10; i += 1) {
-      expect(smiPoslatZpravu("ip-a", zaklad + i)).toBe(true);
+      expect(smiPoslatZpravu("ucet-a", zaklad + i)).toBe(true);
     }
-    expect(smiPoslatZpravu("ip-a", zaklad + 60_000)).toBe(false);
-    expect(smiPoslatZpravu("ip-b", zaklad + 60_000)).toBe(true);
+    expect(smiPoslatZpravu("ucet-a", zaklad + 60_000)).toBe(false);
+    expect(smiPoslatZpravu("ucet-b", zaklad + 60_000)).toBe(true);
   });
 
   it("po minutovém okně jde posílat znovu", () => {
     resetDiskuzeLimitu();
-    const ip = "test-ip-okno";
+    const ucet = "test-ucet-okno";
     for (let i = 0; i < 10; i += 1) {
-      expect(smiPoslatZpravu(ip, i * 1_000)).toBe(true);
+      expect(smiPoslatZpravu(ucet, i * 1_000)).toBe(true);
     }
-    expect(smiPoslatZpravu(ip, 61_000)).toBe(true);
+    expect(smiPoslatZpravu(ucet, 61_000)).toBe(true);
   });
 });
 

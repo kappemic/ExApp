@@ -2,8 +2,8 @@
  * Private 1:1 threads. The pair key is shared; a third account gets nothing.
  */
 import { doplnStavZprav } from "./zpravy-stav";
-import { asc, eq, inArray, sql } from "drizzle-orm";
-import { soukromeZpravy } from "../../drizzle/schema/soukrome_zpravy";
+import { eq, inArray, sql } from "drizzle-orm";
+import { soukromeZpravy, type SoukromaZprava } from "../../drizzle/schema/soukrome_zpravy";
 import { users } from "../../drizzle/schema/users";
 import type { ApiKonverzace, ApiZprava, ApiZpravaPriloha } from "../../src/shared/api-types";
 import {
@@ -11,7 +11,9 @@ import {
   partnerSoukromeho,
 } from "../../src/shared/soukromy-klic";
 import type { Db } from "./db";
-import { poddotazPrecteni, slozAuthorName, verejnyAvatarUrl, type ProfilProJmeno } from "./diskuze";
+import { slozAuthorName, verejnyAvatarUrl, type ProfilProJmeno } from "./diskuze";
+import { nactiPrehledVlaken } from "./prehled-vlaken";
+import { nactiStrankuZprav, type StrankaDotaz } from "./strankovani-zprav";
 import { nactiMapuPriloh } from "./zprava-prilohy";
 
 export async function nactiProfily(
@@ -79,75 +81,31 @@ export async function nactiSoukromeKonverzace(
   ucetOd: string | null = null,
 ): Promise<ApiKonverzace[]> {
   const ja = userId.trim().toLowerCase();
-  const posledni = await db.execute(sql`
-    SELECT DISTINCT ON (klic)
-      id, klic, autor_id::text AS autor_id, autor_jmeno, text, created_at
-    FROM soukrome_zpravy
-    WHERE smazano_at IS NULL
-      AND (
-        split_part(klic, ':', 2) = ${ja}
-        OR split_part(klic, ':', 3) = ${ja}
-      )
-    ORDER BY klic, created_at DESC, id DESC
-  `);
-  const pocty = await db.execute(sql`
-    SELECT z.klic, count(*)::int AS pocet
-    FROM soukrome_zpravy AS z
-    LEFT JOIN ${poddotazPrecteni(precteni)} AS p ON p.key = z.klic
-    WHERE z.smazano_at IS NULL
-      AND (
-        split_part(z.klic, ':', 2) = ${ja}
-        OR split_part(z.klic, ':', 3) = ${ja}
-      )
-      AND (z.autor_id IS NULL OR lower(z.autor_id::text) <> ${ja})
-      AND (${ucetOd}::timestamptz IS NULL OR z.created_at > ${ucetOd}::timestamptz)
-      AND (p.last_read IS NULL OR z.created_at > p.last_read)
-    GROUP BY z.klic
-  `);
-  const neprectene = new Map<string, number>();
-  for (const surovy of pocty.rows) {
-    const bunka = surovy as { klic?: unknown; pocet?: unknown };
-    if (typeof bunka.klic !== "string") continue;
-    const pocet = typeof bunka.pocet === "number" ? bunka.pocet : Number(bunka.pocet);
-    neprectene.set(bunka.klic, Number.isFinite(pocet) ? pocet : 0);
-  }
-  const radky: {
-    id: string;
-    klic: string;
-    autorId: string | null;
-    autorJmeno: string;
-    text: string;
-    createdAt: Date;
-  }[] = [];
-  for (const surovy of posledni.rows) {
-    const bunka = surovy as {
-      id?: unknown;
-      klic?: unknown;
-      autor_id?: unknown;
-      autor_jmeno?: unknown;
-      text?: unknown;
-      created_at?: unknown;
-    };
-    if (typeof bunka.id !== "string" || typeof bunka.klic !== "string" || typeof bunka.text !== "string") {
-      continue;
-    }
-    if (!jeUcastnikSoukromeho(bunka.klic, ja)) continue;
-    const createdAt =
-      bunka.created_at instanceof Date
-        ? bunka.created_at
-        : typeof bunka.created_at === "string"
-          ? new Date(bunka.created_at)
-          : null;
-    if (createdAt === null || Number.isNaN(createdAt.getTime())) continue;
-    radky.push({
-      id: bunka.id,
-      klic: bunka.klic,
-      autorId: typeof bunka.autor_id === "string" ? bunka.autor_id : null,
-      autorJmeno: typeof bunka.autor_jmeno === "string" ? bunka.autor_jmeno : "",
-      text: bunka.text,
-      createdAt,
-    });
-  }
+  const vsechny = await nactiPrehledVlaken(
+    db,
+    {
+      // Walks the index from one key to the next, so it reads one row per thread.
+      // Built from the messages and not from `users`: a deleted partner's thread stays.
+      vlakna: sql`(
+        WITH RECURSIVE klice AS (
+          (SELECT s.klic FROM soukrome_zpravy AS s ORDER BY s.klic LIMIT 1)
+          UNION ALL
+          SELECT (
+            SELECT s.klic FROM soukrome_zpravy AS s WHERE s.klic > k.klic ORDER BY s.klic LIMIT 1
+          )
+          FROM klice AS k
+          WHERE k.klic IS NOT NULL
+        )
+        SELECT klic, klic AS vazba
+        FROM klice
+        WHERE ${ja} IN (split_part(klic, ':', 2), split_part(klic, ':', 3))
+      )`,
+      tabulka: sql`soukrome_zpravy`,
+      sloupec: sql`klic`,
+    },
+    { viewerId: ja, precteni, ucetOd },
+  );
+  const radky = vsechny.filter((radek) => jeUcastnikSoukromeho(radek.klic, ja));
   const partneri = radky
     .map((radek) => partnerSoukromeho(radek.klic, ja))
     .filter((id): id is string => id !== null);
@@ -174,37 +132,50 @@ export async function nactiSoukromeKonverzace(
       partnerId,
       partnerJmeno: partner === null ? "Člen" : slozAuthorName(partner, ""),
       lastMessage: zprava,
-      unreadCount: neprectene.get(radek.klic) ?? 0,
+      unreadCount: radek.neprectene,
     });
   }
   return skupiny;
 }
 
-export async function nactiVlaknoSoukrome(
+/** Rows of one private thread as the viewer sees them. */
+export async function soukromeNaApi(
   db: Db,
-  klic: string,
+  radky: readonly SoukromaZprava[],
   userId: string,
-): Promise<ApiZprava[] | null> {
-  if (!jeUcastnikSoukromeho(klic, userId)) return null;
-  const radky = await db
-    .select()
-    .from(soukromeZpravy)
-    .where(eq(soukromeZpravy.klic, klic))
-    .orderBy(asc(soukromeZpravy.createdAt), asc(soukromeZpravy.id));
-  // Deleted rows stay as tombstones; doplnStavZprav empties them and drops hidden ones.
-  const viditelne = radky;
-  const profily = await nactiProfily(
-    db,
-    viditelne.map((radek) => radek.autorId ?? "").filter((id) => id.length > 0),
-  );
-  const prilohy = await nactiMapuPriloh(db, "soukroma", viditelne.map((radek) => radek.id));
+): Promise<ApiZprava[]> {
+  const [profily, prilohy] = await Promise.all([
+    nactiProfily(
+      db,
+      radky.map((radek) => radek.autorId ?? "").filter((id) => id.length > 0),
+    ),
+    nactiMapuPriloh(db, "soukroma", radky.map((radek) => radek.id)),
+  ]);
   const vysledek: ApiZprava[] = [];
-  for (const radek of viditelne) {
+  for (const radek of radky) {
     const autor = radek.autorId === null ? null : (profily.get(radek.autorId.toLowerCase()) ?? null);
     const zprava = naApi(radek, autor, prilohy.get(radek.id) ?? []);
     if (zprava !== null) vysledek.push(zprava);
   }
+  // Deleted rows stay as tombstones; doplnStavZprav empties them and drops hidden ones.
   return await doplnStavZprav(db, "soukroma", vysledek, userId);
+}
+
+/** One page of a private thread. The caller checks the viewer belongs to it. */
+export async function nactiVlaknoSoukrome(
+  db: Db,
+  klic: string,
+  userId: string,
+  stranka: StrankaDotaz,
+): Promise<{ zpravy: ApiZprava[]; nextCursor: string | null }> {
+  if (!jeUcastnikSoukromeho(klic, userId)) return { zpravy: [], nextCursor: null };
+  const { radky, nextCursor } = await nactiStrankuZprav(
+    db,
+    soukromeZpravy,
+    eq(soukromeZpravy.klic, klic),
+    stranka,
+  );
+  return { zpravy: await soukromeNaApi(db, radky, userId), nextCursor };
 }
 
 export { jeUcastnikSoukromeho };

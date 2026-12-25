@@ -29,3 +29,11 @@ describe("skupinový chat — limit před čtením příloh", () => {
     expect(blok.indexOf("smiPoslatZpravu")).toBeLessThan(blok.indexOf("nactiTeloZpravy"));
   });
 });
+
+describe("limit zpráv podle účtu", () => {
+  it("žádná routa chatu nepočítá odeslané zprávy podle IP", () => {
+    const routy = readFileSync("server/src/diskuze-routes.ts", "utf8") + readFileSync("server/src/skupiny.ts", "utf8");
+    expect(routy.match(/smiPoslatZpravu\((\(req as AutentizovanyRequest\)\.)?uzivatel\.id\)/g)).toHaveLength(4);
+    expect(routy).not.toContain("ctiIpZRequestu");
+  });
+});

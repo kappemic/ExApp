@@ -2,8 +2,8 @@
  * tests/diskuze-precteni.test.ts — Step 1: unread meta + read (HANDOFF §10).
  * Bez DB, bez HTTP — čistě kontrakt + čistá logika + mock fetch:
  * - kontrakt §18 (cesty, guardy, matice, žádný secret v odpovědi).
- * - server/src/diskuze.ts (jeVlaknoNeprectene, anonymniDiskuzeMeta, spocitejLatestZVlakna).
- * - src/lib/diskuze-api.ts (getDiscussionMeta, markAsRead, optimistic cache
+ * - server/src/diskuze.ts (jeVlaknoNeprectene, anonymniDiskuzeMeta).
+ * - src/lib/diskuze-api.ts (markAsRead, optimistic cache
  *   exapp:discussion-lastRead-v1 — cache není pravda, jen cache).
  * - drizzle/schema/diskuze_precteni.ts + migrace 0010 (tvar, PK, CASCADE, nedestruktivní).
  * Strict TypeScript, žádný `any`, česky.
@@ -24,12 +24,10 @@ import {
 import {
   anonymniDiskuzeMeta,
   jeVlaknoNeprectene,
-  spocitejLatestZVlakna,
 } from "../server/src/diskuze";
 import {
   DISKUZE_LAST_READ_CACHE_KLIC,
   ctiLastReadZCache,
-  getDiscussionMeta,
   markAsRead,
   ulozLastReadDoCache,
 } from "../src/lib/diskuze-api";
@@ -181,65 +179,6 @@ describe("server — unread pravidla (jeVlaknoNeprectene)", () => {
     });
   });
 
-  it("spocitejLatestZVlakna bere MAX (prázdné → null, nevalidní přeskočí)", () => {
-    expect(spocitejLatestZVlakna([])).toBeNull();
-    expect(
-      spocitejLatestZVlakna([
-        { createdAt: "2026-10-14T10:00:00.000Z" },
-        { createdAt: "2026-10-14T10:06:00.000Z" },
-        { createdAt: "2026-10-14T10:03:00.000Z" },
-      ]),
-    ).toBe("2026-10-14T10:06:00.000Z");
-    expect(spocitejLatestZVlakna([{ createdAt: "nesmysl" }])).toBeNull();
-  });
-});
-
-describe("klient — getDiscussionMeta (mock fetch)", () => {
-  it("200 vrací meta a zapíše lastRead do optimistic cache", async () => {
-    const mock: typeof fetch = () =>
-      Promise.resolve(
-        odpovedJson(
-          {
-            latestMessageAt: "2026-10-14T10:00:00.000Z",
-            lastReadAt: "2026-10-14T09:00:00.000Z",
-            unread: true,
-          },
-          200,
-        ),
-      );
-    vi.stubGlobal("fetch", mock);
-    const vysledek = await getDiscussionMeta("abc");
-    expect(vysledek.ok).toBe(true);
-    if (vysledek.ok) {
-      expect(vysledek.data.unread).toBe(true);
-      expect(vysledek.data.latestMessageAt).toBe("2026-10-14T10:00:00.000Z");
-    }
-    expect(ctiLastReadZCache("abc")).toBe("2026-10-14T09:00:00.000Z");
-  });
-
-  it("404 neznámá expedice nese NENALEZENO", async () => {
-    const mock: typeof fetch = () =>
-      Promise.resolve(
-        odpovedJson(
-          { error: { code: "NENALEZENO", message: "Výprava nenalezena." } },
-          404,
-        ),
-      );
-    vi.stubGlobal("fetch", mock);
-    const vysledek = await getDiscussionMeta("neexistuje");
-    expect(vysledek.ok).toBe(false);
-    if (!vysledek.ok) expect(vysledek.kod).toBe("NENALEZENO");
-  });
-
-  it("bez backendu vrací prázdné meta (unread false)", async () => {
-    vi.stubEnv("VITE_API_BASE_URL", "");
-    const vysledek = await getDiscussionMeta("abc");
-    expect(vysledek.ok).toBe(true);
-    if (vysledek.ok) {
-      expect(vysledek.data.latestMessageAt).toBeNull();
-      expect(vysledek.data.unread).toBe(false);
-    }
-  });
 });
 
 describe("klient — markAsRead (mock fetch, idempotentní POST)", () => {

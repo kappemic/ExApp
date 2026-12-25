@@ -6,10 +6,11 @@ import { ctiOdpovedNaId, doplnStavZprav, HLASKA_SPATNA_ODPOVED, overOdpoved } fr
 import { maVlastniZpravyBezLimitu } from "../../src/shared/mazani-zprav";
 import {
   and,
-  asc,
   eq,
   inArray,
   isNull,
+  max,
+  sql,
 } from "drizzle-orm";
 import {
   type Express,
@@ -36,7 +37,6 @@ import {
   jeAdminUcet,
 } from "../../src/shared/mazani-zprav";
 import {
-  VALIDACE,
 } from "../../src/shared/api-types";
 import {
   ctiVolitelnehoUzivatele,
@@ -88,10 +88,8 @@ import {
 } from "../../drizzle/schema/konverzace_precteni";
 import {
   anonymniDiskuzeMeta,
-  ctiIpZRequestu,
   jeVlaknoNeprectene,
   nactiPrehledZprav,
-  nactiStrankuZprav,
   slozZobrazovaneJmeno,
   smiPoslatZpravu,
   smiPsatKanal,
@@ -102,8 +100,10 @@ import {
 import {
   nactiSoukromeKonverzace,
   nactiVlaknoSoukrome,
+  soukromeNaApi,
   nactiProfily,
 } from "./soukrome";
+import { ctiStrankuCelehoVlakna, ctiStrankuZprav, nactiStrankuZprav } from "./strankovani-zprav";
 import {
   nactiSkupinoveKonverzace,
   overCteniZpravSkupiny,
@@ -136,7 +136,7 @@ export function registrujDiskuzi(app: Express): void {
   /* Fáze 5, Krok 4 — Diskuze k výpravě (vlákno zpráv, PRD §2.5).          */
   /* GET vlákna = PUBLIC (?limit default 50, cap 100 & cursor, řazeno      */
   /* created_at ASC + id ASC tie-break, nextCursor = id poslední zprávy).  */
-  /* POST = USER (rate-limit 10/min/ip → 429 MOC_POZADAVKU; text se ukládá */
+  /* POST = USER (rate-limit 10/min na účet → 429 MOC_POZADAVKU; text se ukládá */
   /* raw trimnutý bez escapování — escapuje až render `escapujHtml`).      */
   /* DELETE detailu = autor do 10 minut, nebo admin (i stará a cizí).       */
   /* Jinak 403 ZAKAZANO. Soft-delete (UPDATE smazano_at, GET filtruje       */
@@ -148,31 +148,6 @@ export function registrujDiskuzi(app: Express): void {
   function ctiIdZpravy(req: Request): string {
     const surova: unknown = (req.params as Record<string, unknown>)["zpravaId"];
     return typeof surova === "string" ? surova.trim() : "";
-  }
-
-  /** `?limit` vlákna — default 50, cap 100. Neplatné → null (route vrátí 422). */
-  function ctiLimitZprav(dotaz: { limit?: unknown }): number | null {
-    const surova: unknown = dotaz.limit;
-    if (surova === undefined || surova === null) return VALIDACE.zpravyLimitDefault;
-    const cista: string = typeof surova === "number" ? String(surova) : typeof surova === "string" ? surova.trim() : "";
-    if (cista.length === 0) return VALIDACE.zpravyLimitDefault;
-    const cislo = Number(cista);
-    if (!Number.isInteger(cislo) || cislo < 1 || cislo > VALIDACE.zpravyLimitMax) return null;
-    return cislo;
-  }
-
-  /** `?tail=1` — poslední stránka vlákna (živé zprávy), ne nejstarší. */
-  function ctiKonecZprav(dotaz: { tail?: unknown }): boolean {
-    return dotaz.tail === "1" || dotaz.tail === "true";
-  }
-
-  /** `?cursor` vlákna — opaque id poslední zprávy. Prázdné = od začátku. */
-  function ctiCursorZprav(dotaz: { cursor?: unknown }): string | null {
-    const surova: unknown = dotaz.cursor;
-    if (surova === undefined || surova === null) return null;
-    if (typeof surova !== "string") return null;
-    const ciste = surova.trim();
-    return ciste.length === 0 ? null : ciste;
   }
 
   /* ------------------------------------------------------------------ */
@@ -234,21 +209,11 @@ export function registrujDiskuzi(app: Express): void {
         posliChybu(res, "NENALEZENO", "Výprava nenalezena.");
         return;
       }
-      const dotaz = req.query as { limit?: unknown; cursor?: unknown; tail?: unknown };
-      if (dotaz.cursor !== undefined && dotaz.cursor !== null && typeof dotaz.cursor !== "string") {
-        posliChybu(res, "VALIDATION_ERROR", "Zkontroluj zvýrazněná pole.", {
-          cursor: ["Kurzor musí být text."],
-        });
+      const dotaz = ctiStrankuZprav(req.query);
+      if (!dotaz.ok) {
+        posliChybu(res, "VALIDATION_ERROR", "Zkontroluj zvýrazněná pole.", dotaz.chybyPoli);
         return;
       }
-      const limit = ctiLimitZprav(dotaz);
-      if (limit === null) {
-        posliChybu(res, "VALIDATION_ERROR", "Zkontroluj zvýrazněná pole.", {
-          limit: ["Počet zpráv musí být od 1 do 100."],
-        });
-        return;
-      }
-      const cursor = ctiCursorZprav(dotaz);
       try {
         const db = getDb();
         const vyprava = await db
@@ -266,7 +231,7 @@ export function registrujDiskuzi(app: Express): void {
           vnitrniChyba(res);
           return;
         }
-        const stranka = await nactiStrankuZprav(db, filtr, limit, cursor, ctiKonecZprav(dotaz));
+        const stranka = await nactiStrankuZprav(db, zpravy, filtr, dotaz.stranka);
         const jmena = await nactiJmenaAutoru(
           db,
           stranka.radky
@@ -303,8 +268,7 @@ export function registrujDiskuzi(app: Express): void {
     void (async (): Promise<void> => {
       await vyzadujPrihlaseni(req, res, () => {
         void (async (): Promise<void> => {
-          const ip = ctiIpZRequestu(req);
-          if (!smiPoslatZpravu(ip)) {
+          if (!smiPoslatZpravu((req as AutentizovanyRequest).uzivatel.id)) {
             posliChybu(res, "MOC_POZADAVKU", "Posíláš zprávy moc rychle. Počkej chvíli a zkus to znovu.");
             return;
           }
@@ -502,28 +466,18 @@ export function registrujDiskuzi(app: Express): void {
     void (async (): Promise<void> => {
       await vyzadujPrihlaseni(req, res, () => {
       void (async (): Promise<void> => {
-      const dotaz = req.query as { channel?: unknown; limit?: unknown; cursor?: unknown; tail?: unknown };
-      const kanal = ctiKanalGlobalu(dotaz);
+      const kanal = ctiKanalGlobalu(req.query);
       if (kanal === null || kanal === undefined) {
         posliChybu(res, "VALIDATION_ERROR", "Zkontroluj zvýrazněná pole.", {
           channel: ["Kanál musí být „dulezite“, nebo „general“."],
         });
         return;
       }
-      const limit = ctiLimitZprav(dotaz);
-      if (limit === null) {
-        posliChybu(res, "VALIDATION_ERROR", "Zkontroluj zvýrazněná pole.", {
-          limit: ["Počet zpráv musí být od 1 do 100."],
-        });
+      const dotaz = ctiStrankuZprav(req.query);
+      if (!dotaz.ok) {
+        posliChybu(res, "VALIDATION_ERROR", "Zkontroluj zvýrazněná pole.", dotaz.chybyPoli);
         return;
       }
-      if (dotaz.cursor !== undefined && dotaz.cursor !== null && typeof dotaz.cursor !== "string") {
-        posliChybu(res, "VALIDATION_ERROR", "Zkontroluj zvýrazněná pole.", {
-          cursor: ["Kurzor musí být text."],
-        });
-        return;
-      }
-      const cursor = ctiCursorZprav(dotaz);
       try {
         const db = getDb();
         // Deleted rows stay as tombstones, doplnStavZprav empties them.
@@ -532,7 +486,7 @@ export function registrujDiskuzi(app: Express): void {
           vnitrniChyba(res);
           return;
         }
-        const stranka = await nactiStrankuZprav(db, filtr, limit, cursor, ctiKonecZprav(dotaz));
+        const stranka = await nactiStrankuZprav(db, zpravy, filtr, dotaz.stranka);
         const jmena = await nactiJmenaAutoru(
           db,
           stranka.radky
@@ -626,8 +580,7 @@ export function registrujDiskuzi(app: Express): void {
     void (async (): Promise<void> => {
       await vyzadujPrihlaseni(req, res, () => {
         void (async (): Promise<void> => {
-          const ip = ctiIpZRequestu(req);
-          if (!smiPoslatZpravu(ip)) {
+          if (!smiPoslatZpravu((req as AutentizovanyRequest).uzivatel.id)) {
             posliChybu(res, "MOC_POZADAVKU", "Posíláš zprávy moc rychle. Počkej chvíli a zkus to znovu.");
             return;
           }
@@ -792,9 +745,14 @@ export function registrujDiskuzi(app: Express): void {
             posliChybu(res, "ZAKAZANO", "Tenhle soukromý chat není tvůj.");
             return;
           }
+          const dotaz = ctiStrankuCelehoVlakna(req.query);
+          if (!dotaz.ok) {
+            posliChybu(res, "VALIDATION_ERROR", "Zkontroluj zvýrazněná pole.", dotaz.chybyPoli);
+            return;
+          }
           try {
-            const vlakno = await nactiVlaknoSoukrome(getDb(), klic, userId);
-            res.json({ zpravy: vlakno ?? [], nextCursor: null });
+            const telo: ZpravyListResponse = await nactiVlaknoSoukrome(getDb(), klic, userId, dotaz.stranka);
+            res.json(telo);
           } catch {
             vnitrniChyba(res);
           }
@@ -808,8 +766,7 @@ export function registrujDiskuzi(app: Express): void {
     void (async (): Promise<void> => {
       await vyzadujPrihlaseni(req, res, () => {
         void (async (): Promise<void> => {
-          const ip = ctiIpZRequestu(req);
-          if (!smiPoslatZpravu(ip)) {
+          if (!smiPoslatZpravu((req as AutentizovanyRequest).uzivatel.id)) {
             posliChybu(res, "MOC_POZADAVKU", "Posíláš zprávy moc rychle. Počkej chvíli a zkus to znovu.");
             return;
           }
@@ -888,9 +845,8 @@ export function registrujDiskuzi(app: Express): void {
               },
               anketa.data,
             );
-            const vlakno = await nactiVlaknoSoukrome(db, klic, ja);
-            const zprava = vlakno?.find((polozka) => polozka.id === radek.id) ?? null;
-            if (zprava === null) {
+            const [zprava] = await soukromeNaApi(db, [radek], ja);
+            if (zprava === undefined) {
               vnitrniChyba(res);
               return;
             }
@@ -1130,25 +1086,18 @@ export function registrujDiskuzi(app: Express): void {
     id: string,
     viewerId: string | null,
   ): Promise<{ latest: string | null; latestProUnread: string | null }> {
-    const nalezene = await db
-      .select({ createdAt: zpravy.createdAt, autorId: zpravy.autorId })
+    const cizi = sql`${zpravy.autorId} IS DISTINCT FROM ${viewerId}::uuid`;
+    const [casy] = await db
+      .select({
+        latest: max(zpravy.createdAt),
+        latestProUnread: sql`max(${zpravy.createdAt}) FILTER (WHERE ${cizi})`.mapWith(zpravy.createdAt),
+      })
       .from(zpravy)
-      .where(and(eq(zpravy.expediceId, id), isNull(zpravy.smazanoAt)))
-      .orderBy(asc(zpravy.createdAt));
-    let latest: string | null = null;
-    let latestProUnread: string | null = null;
-    for (const radek of nalezene) {
-      const iso: string = radek.createdAt.toISOString();
-      if (latest === null || iso > latest) latest = iso;
-      const vlastni: boolean =
-        viewerId !== null &&
-        radek.autorId !== null &&
-        radek.autorId.toLowerCase() === viewerId.toLowerCase();
-      if (!vlastni && (latestProUnread === null || iso > latestProUnread)) {
-        latestProUnread = iso;
-      }
-    }
-    return { latest, latestProUnread };
+      .where(and(eq(zpravy.expediceId, id), isNull(zpravy.smazanoAt)));
+    return {
+      latest: casy?.latest?.toISOString() ?? null,
+      latestProUnread: (casy?.latestProUnread as Date | null | undefined)?.toISOString() ?? null,
+    };
   }
 
   /** Značka uživatele pro expedici; null = nikdy nečetl. */

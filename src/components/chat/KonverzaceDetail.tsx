@@ -5,12 +5,13 @@ import { inicialyProAvatar } from "../../lib/storage/avatar";
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type JSX,
 } from "react";
 import { KostraZpravy } from "../StrankaKostra";
-import type { ApiKonverzace, ApiZprava } from "../../shared/api-types";
+import type { ApiKonverzace, ApiZprava, ZpravyListQuery } from "../../shared/api-types";
 import {
   getGlobalZpravy,
   getSkupinaZpravy,
@@ -31,8 +32,10 @@ import PruhNadPolem from "./PruhNadPolem";
 import { oznamPrectenouKonverzaci } from "../../hooks/useKonverzacePrehled";
 import {
   INTERVAL_ZIVYCH_ZPRAV_MS,
+  chybiZpravyMezi,
   dobaOdchoduZpravy,
   odeberZpravu,
+  pridejStarsi,
   vratZpravu,
   vyhodnotSlouceni,
   vlaknaSeLisi,
@@ -262,6 +265,13 @@ export default function KonverzaceDetail({
   const [odchazejici, setOdchazejici] = useState<ReadonlySet<string>>(new Set());
   const [clenove, setClenove] = useState<readonly { id: string; jmeno: string }[]>([]);
   const scrollNaKonecRef = useRef<boolean>(true);
+  /* Kurzor starší historie, null = vlákno je načtené od začátku. */
+  const [starsiKurzor, setStarsiKurzor] = useState<string | null>(null);
+  const [stavStarsich, setStavStarsich] = useState<"klid" | "nacitani" | "chyba">("klid");
+  /* Vzdálenost od konce před vložením starších zpráv, aby čtené místo neuskočilo. */
+  const odKonceRef = useRef<number | null>(null);
+  const zpravyRef = useRef<readonly ApiZprava[]>(zpravy);
+  zpravyRef.current = zpravy;
   const onPrectenoRef = useRef(onPrecteno);
   const onPoOdeslaniRef = useRef(onPoOdeslani);
   onPrectenoRef.current = onPrecteno;
@@ -303,25 +313,27 @@ export default function KonverzaceDetail({
   const jmena: Record<string, string> = jmenaPodleId(clenove);
   const maLightroom: boolean =
     jeSoukrome || jeSkupina || jeGlobal || (konverzace.channel === "expedice" && konverzace.expeditionId !== null);
-  const nactiFotkyVlaknaTeto = useCallback(() => {
-    return nactiFotkyVlakna((cursor) => {
+  const nactiStranku = useCallback(
+    (dotaz: ZpravyListQuery) => {
       const idSkupiny = idZeKliceSkupiny(konverzace.key);
-      if (jeSoukrome) return getSoukromeZpravy(konverzace.key);
+      if (jeSoukrome) return getSoukromeZpravy(konverzace.key, dotaz);
       if (jeSkupina) {
         if (idSkupiny === null) {
           return Promise.resolve({ ok: false as const, chyba: "Skupinu se nepodařilo otevřít." });
         }
-        return getSkupinaZpravy(idSkupiny);
+        return getSkupinaZpravy(idSkupiny, dotaz);
       }
-      if (konverzace.expeditionId !== null) {
-        return getZpravy(konverzace.expeditionId, { limit: 100, cursor });
+      if (konverzace.channel === "expedice" && konverzace.expeditionId !== null) {
+        return getZpravy(konverzace.expeditionId, dotaz);
       }
-      return getGlobalZpravy(konverzace.channel === "general" ? "general" : "dulezite", {
-        limit: 100,
-        cursor,
-      });
-    });
-  }, [jeSoukrome, jeSkupina, konverzace.channel, konverzace.expeditionId, konverzace.key]);
+      return getGlobalZpravy(konverzace.channel === "general" ? "general" : "dulezite", dotaz);
+    },
+    [jeSoukrome, jeSkupina, konverzace.channel, konverzace.expeditionId, konverzace.key],
+  );
+  const nactiFotkyVlaknaTeto = useCallback(
+    () => nactiFotkyVlakna((cursor) => nactiStranku({ limit: 100, cursor })),
+    [nactiStranku],
+  );
   const lightroom = useChatLightroom(nactiFotkyVlaknaTeto);
   const navigate = useNavigate();
   const menuKotva = useRef<HTMLButtonElement>(null);
@@ -337,18 +349,7 @@ export default function KonverzaceDetail({
     return () => window.clearInterval(timer);
   }, []);
 
-  const nactiZeServeru = useCallback(async () => {
-    const idSkupiny = idZeKliceSkupiny(konverzace.key);
-    if (jeSoukrome) return getSoukromeZpravy(konverzace.key);
-    if (jeSkupina && idSkupiny !== null) return getSkupinaZpravy(idSkupiny);
-    if (konverzace.channel === "expedice" && konverzace.expeditionId !== null) {
-      return getZpravy(konverzace.expeditionId, { limit: 100, tail: true });
-    }
-    return getGlobalZpravy(konverzace.channel === "general" ? "general" : "dulezite", {
-      limit: 100,
-      tail: true,
-    });
-  }, [jeSoukrome, jeSkupina, konverzace.channel, konverzace.expeditionId, konverzace.key]);
+  const nactiZeServeru = useCallback(() => nactiStranku({ limit: 100, tail: true }), [nactiStranku]);
 
   const nacti = useCallback(async (): Promise<void> => {
     const generace: number = generaceRef.current;
@@ -363,8 +364,34 @@ export default function KonverzaceDetail({
     }
     scrollNaKonecRef.current = true;
     setZpravy(seradVlakno(vysledek.data.zpravy));
+    setStarsiKurzor(vysledek.data.nextCursor);
     setStav("hotovo");
   }, [nactiZeServeru]);
+
+  async function nactiStarsi(): Promise<void> {
+    if (starsiKurzor === null || stavStarsich === "nacitani") return;
+    const generace: number = generaceRef.current;
+    setStavStarsich("nacitani");
+    const vysledek = await nactiStranku({ limit: 100, tail: true, cursor: starsiKurzor });
+    if (generace !== generaceRef.current) return;
+    if (!vysledek.ok) {
+      setStavStarsich("chyba");
+      return;
+    }
+    const vlakno: HTMLDivElement | null = vlaknoRef.current;
+    odKonceRef.current = vlakno === null ? null : vlakno.scrollHeight - vlakno.scrollTop;
+    setZpravy((prev) => pridejStarsi(prev, vysledek.data.zpravy, skrytRef.current));
+    // Obnova mezitím mohla kurzor posunout k novější stránce, tu nepřeskakuj.
+    setStarsiKurzor((prev) => (prev === starsiKurzor ? vysledek.data.nextCursor : prev));
+    setStavStarsich("klid");
+  }
+
+  useLayoutEffect(() => {
+    const vlakno: HTMLDivElement | null = vlaknoRef.current;
+    if (odKonceRef.current === null || vlakno === null) return;
+    vlakno.scrollTop = vlakno.scrollHeight - odKonceRef.current;
+    odKonceRef.current = null;
+  }, [zpravy, starsiKurzor]);
 
   /* Quiet refresh: keep the thread on screen, merge by id, ignore errors. */
   const obnovTise = useCallback(async (): Promise<void> => {
@@ -381,12 +408,22 @@ export default function KonverzaceDetail({
       }
       const vlakno: HTMLDivElement | null = vlaknoRef.current;
       const uDna: boolean = vlakno === null || jsemUDna(vlakno);
+      const mezera: boolean = chybiZpravyMezi(
+        zpravyRef.current,
+        vysledek.data.zpravy,
+        vysledek.data.nextCursor,
+      );
+      if (mezera) {
+        // Začni znovu od nejnovější stránky, zbytek jde dočíst tlačítkem.
+        setStarsiKurzor(vysledek.data.nextCursor);
+        setStavStarsich("klid");
+      }
       const schranka: { slouceni: VysledekSlouceni | null } = { slouceni: null };
       setZpravy((prev) => {
         const dalsi: VysledekSlouceni = vyhodnotSlouceni(prev, vysledek.data.zpravy, {
           drzet: [...drzetRef.current.values()],
           skrytId: skrytRef.current,
-          konecOkna: true,
+          konecOkna: !mezera,
         });
         schranka.slouceni = dalsi;
         if (!vlaknaSeLisi(prev, dalsi.zpravy)) return prev;
@@ -434,6 +471,9 @@ export default function KonverzaceDetail({
     drzetRef.current = new Map();
     skrytRef.current = new Set();
     scrollNaKonecRef.current = true;
+    odKonceRef.current = null;
+    setStarsiKurzor(null);
+    setStavStarsich("klid");
     setZpravy([]);
     setChybaOdeslani(null);
     setOznameni(null);
@@ -931,6 +971,27 @@ export default function KonverzaceDetail({
               data-vlakno-scroll="konverzace"
               className="posuvnik min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain pb-3 lg:px-5 lg:pb-6 lg:pt-5"
             >
+            {starsiKurzor !== null ? (
+              <div className="pb-3 text-center">
+                {stavStarsich === "chyba" ? (
+                  <p role="alert" className="mb-2 text-[13px] font-semibold text-akcent">
+                    Starší zprávy se nepodařilo načíst.
+                  </p>
+                ) : null}
+                <button
+                  type="button"
+                  onClick={() => void nactiStarsi()}
+                  aria-disabled={stavStarsich === "nacitani"}
+                  className="nahled-press inline-flex min-h-[44px] items-center justify-center rounded-xl border border-linka bg-povrch px-4 text-[13px] font-semibold text-inkoust focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-smrk [touch-action:manipulation]"
+                >
+                  {stavStarsich === "nacitani"
+                    ? "Načítám…"
+                    : hledany.length > 0
+                      ? "Hledat i ve starších zprávách"
+                      : "Načíst starší zprávy"}
+                </button>
+              </div>
+            ) : null}
             {bloky.length === 0 ? (
               <p
                 role="status"

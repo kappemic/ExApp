@@ -319,6 +319,7 @@ export {
   zpravyPath,
   zpravaDetailPath,
   jeKanalDiskuze,
+  zpravyListParams,
   zpravyListUrl,
   PRISTUP_DISKUZE,
   MATICE_DISKUZE,

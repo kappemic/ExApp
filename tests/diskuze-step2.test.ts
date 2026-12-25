@@ -28,7 +28,6 @@ import {
 } from "../src/shared/api-types";
 import {
   BYVALY_CLEN,
-  seskupKonverzace,
   slozAuthorName,
   smiPsatKanal,
   toApiZprava,
@@ -233,72 +232,6 @@ describe("smiPsatKanal — POST guard", () => {
 
   it("Vlákno výpravy projde každý přihlášený", () => {
     expect(smiPsatKanal(pravo(), "expedice")).toBe(true);
-  });
-});
-
-describe("seskupKonverzace — GET konverzace", () => {
-  it("seskupí podle key + lastMessage = MAX + unreadCount po lastRead", () => {
-    const zpravy: ApiZprava[] = [
-      dobraZprava({ id: "g1", expeditionId: null, channel: "general", createdAt: "2026-10-01T10:00:00.000Z" }),
-      dobraZprava({ id: "g2", expeditionId: null, channel: "general", createdAt: "2026-10-01T11:00:00.000Z" }),
-      dobraZprava({ id: "e1", expeditionId: "sumava-2026", channel: "expedice", createdAt: "2026-10-01T09:00:00.000Z" }),
-    ];
-    const vysledek = seskupKonverzace(zpravy, { general: "2026-10-01T10:30:00.000Z" });
-    const general = vysledek.find((k) => k.key === "general");
-    const vlakno = vysledek.find((k) => k.key === "expedice:sumava-2026");
-    expect(general?.lastMessage?.id).toBe("g2");
-    expect(general?.unreadCount).toBe(1);
-    expect(general?.expeditionId).toBeNull();
-    expect(vlakno?.unreadCount).toBe(1);
-    expect(vlakno?.expeditionId).toBe("sumava-2026");
-  });
-
-  it("bez lastRead je unreadCount = vše", () => {
-    const vysledek = seskupKonverzace(
-      [dobraZprava({ id: "d1", expeditionId: null, channel: "dulezite" })],
-      {},
-    );
-    expect(vysledek[0]?.unreadCount).toBe(1);
-    expect(vysledek[0]?.key).toBe("dulezite");
-  });
-
-  it("vlastní zpráva není nepřečtená", () => {
-    const vysledek = seskupKonverzace(
-      [
-        dobraZprava({
-          id: "moje",
-          autorId: "ja",
-          expeditionId: null,
-          channel: "general",
-          createdAt: "2026-10-01T12:00:00.000Z",
-          text: "",
-          prilohy: [
-            {
-              id: "p1",
-              nazev: "poznamka.txt",
-              bajty: 12,
-              contentType: "text/plain",
-              jeObrazek: false,
-            },
-          ],
-        }),
-      ],
-      {},
-      null,
-      "ja",
-    );
-    expect(vysledek[0]?.unreadCount).toBe(0);
-    expect(vysledek[0]?.lastMessage?.prilohy[0]?.nazev).toBe("poznamka.txt");
-  });
-
-  it("zprávy před vznikem účtu nejsou nepřečtené", () => {
-    const zpravy: ApiZprava[] = [
-      dobraZprava({ id: "stara", expeditionId: null, channel: "general", createdAt: "2026-10-01T09:00:00.000Z" }),
-      dobraZprava({ id: "nova", expeditionId: null, channel: "general", createdAt: "2026-10-01T12:00:00.000Z" }),
-    ];
-    const vysledek = seskupKonverzace(zpravy, {}, "2026-10-01T10:00:00.000Z");
-    expect(vysledek[0]?.unreadCount).toBe(1);
-    expect(vysledek[0]?.lastMessage?.id).toBe("nova");
   });
 });
 

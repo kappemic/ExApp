@@ -14,7 +14,7 @@ import { jeApiAnketa, type ApiAnketa } from "./anketa";
 /* → users(id) SET NULL (odchod uživatele vlákno nemaže), text 1–1000   */
 /* (SQL CHECK), created_at, smazano_at NULL = viditelná (soft-delete).  */
 /* Matice: GET vlákna = PUBLIC (čte i anonym — modal ukazuje diskuzi    */
-/* každému); POST = USER (přihlášený, rate-limit 10/min/ip); DELETE      */
+/* každému); POST = USER (přihlášený, rate-limit 10/min na účet); DELETE */
 /* detailu = autor NEBO dual-guard (ADMIN nebo aktivní člen — stejný     */
 /* `vyzadujSpravceVyprav` jako výpravy; cizí mazání → 403 ZAKAZANO).     */
 /* Mazání je soft-delete (UPDATE smazano_at, nikdy hard DELETE —         */
@@ -157,24 +157,35 @@ export interface UpravitZpravuResponse {
 export interface ZpravyListQuery {
   limit?: number;
   cursor?: string;
-  /** `true` = poslední `limit` zpráv (konec vlákna), ne první stránka. */
+  /**
+   * `true` = poslední `limit` zpráv (konec vlákna), ne první stránka.
+   * S `cursor` je to `limit` zpráv před ním, tedy starší historie.
+   */
   tail?: boolean;
 }
 
-/** Staví URL vlákna s volitelnými query parametry (?limit&cursor&tail). */
-export function zpravyListUrl(id: string, query: ZpravyListQuery = {}): string {
+/** Query parametry stránky vlákna (?limit&cursor&tail), stejné pro všechny druhy konverzací. */
+export function zpravyListParams(query: ZpravyListQuery = {}): URLSearchParams {
   const params = new URLSearchParams();
   if (query.limit !== undefined) params.set("limit", String(query.limit));
   if (query.cursor !== undefined) params.set("cursor", query.cursor);
   if (query.tail === true) params.set("tail", "1");
-  const qs = params.toString();
+  return params;
+}
+
+/** Staví URL vlákna s volitelnými query parametry (?limit&cursor&tail). */
+export function zpravyListUrl(id: string, query: ZpravyListQuery = {}): string {
+  const qs = zpravyListParams(query).toString();
   return qs.length > 0 ? `${zpravyPath(id)}?${qs}` : zpravyPath(id);
 }
 
 /** Seznam zpráv vlákna (PUBLIC — čte i anonym), řazeno created_at ASC. */
 export interface ZpravyListResponse {
   zpravy: ApiZprava[];
-  /** Id poslední zprávy stránky, nebo null = konec vlákna. */
+  /**
+   * Kurzor další stránky, null = dál už nic není. Dopředu je to id poslední
+   * zprávy stránky, s `tail` id první (dál se jde ke starším).
+   */
   nextCursor: string | null;
 }
 
@@ -212,7 +223,7 @@ export interface MaticeRadekDiskuze {
 
 /**
  * Matice oprávnění diskuze (metoda + cesta → kdo smí).
- * GET = USER; POST = USER (rate-limit 10/min/ip);
+ * GET = USER; POST = USER (rate-limit 10/min na účet);
  * DELETE = autor NEBO dual-guard (ADMIN nebo aktivní člen — cizí → 403).
  */
 export const MATICE_DISKUZE: readonly MaticeRadekDiskuze[] = [
@@ -226,7 +237,7 @@ export const MATICE_DISKUZE: readonly MaticeRadekDiskuze[] = [
     metoda: "POST",
     cesta: EXPEDICE_ZPRAVY_VZOR,
     kdo: "USER",
-    uspech: "201 + PosliZpravuResponse (rate-limit 10/min/ip)",
+    uspech: "201 + PosliZpravuResponse (rate-limit 10/min na účet)",
   },
   {
     metoda: "DELETE",

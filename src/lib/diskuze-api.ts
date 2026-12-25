@@ -14,11 +14,9 @@ import { chybaZApiTela, ctiJsonTelo } from "./api-odpoved";
 import {
   GLOBALNI_ZPRAVY_PATH,
   KONVERZACE_PATH,
-  diskuzeMetaPath,
   diskuzeReadPath,
   jeApiChyba,
   jeApiZprava,
-  jeDiskuzeMetaOdpoved,
   jeKonverzaceOdpoved,
   jeOznacPrecteniOdpoved,
   jePosliGlobalZpravuOdpoved,
@@ -28,6 +26,7 @@ import {
   skrytZpravuPath,
   upravitZpravuPath,
   zpravaDetailPath,
+  zpravyListParams,
   zpravyListUrl,
   zpravyPath,
   type ApiErrorCode,
@@ -218,7 +217,7 @@ function sOdpovedi(odpovedNaId: string | undefined): { odpovedNaId?: string } {
   return odpovedNaId !== undefined && odpovedNaId.length > 0 ? { odpovedNaId } : {};
 }
 
-/** Poslání zprávy (USER, rate-limit 10/min/ip hlídá server 429 MOC_POZADAVKU). */
+/** Poslání zprávy (USER, rate-limit 10/min na účet hlídá server 429 MOC_POZADAVKU). */
 export async function posliZpravu(
   idVypravy: string,
   text: string,
@@ -239,34 +238,6 @@ export async function posliZpravu(
   const validace = chybyValidace(telo);
   if (validace !== null) return validace;
   return chybaZApiTela(telo);
-}
-
-/** Meta vlákna pro badge (PUBLIC — anonym: lastReadAt null, unread false). */
-export async function getDiscussionMeta(
-  idVypravy: string,
-): Promise<DiskuzeVysledek<DiskuzeMetaResponse>> {
-  const zaklad: string = apiBase();
-  if (zaklad.length === 0) {
-    return {
-      ok: true,
-      data: { latestMessageAt: null, lastReadAt: null, unread: false },
-    };
-  }
-  try {
-    const odpoved: Response = await fetch(`${zaklad}${diskuzeMetaPath(idVypravy)}`, {
-      credentials: "include",
-      headers: { Accept: "application/json" },
-    });
-    const telo: unknown = await ctiJsonTelo(odpoved);
-    if (odpoved.ok && jeDiskuzeMetaOdpoved(telo)) {
-      // Cache je jen optimistic — pravdu drží server, reload čte znovu meta.
-      if (telo.lastReadAt !== null) ulozLastReadDoCache(idVypravy, telo.lastReadAt);
-      return { ok: true, data: telo };
-    }
-    return chybaZApiTela(telo);
-  } catch {
-    return { ok: false, chyba: OFFLINE_META };
-  }
 }
 
 /**
@@ -359,10 +330,11 @@ export async function getKdoVidel(klic: string, zprava: string): Promise<Diskuze
 /** Soukromé vlákno dvou účtů (jen účastník). */
 export async function getSoukromeZpravy(
   klic: string,
+  query: ZpravyListQuery = {},
 ): Promise<DiskuzeVysledek<ZpravyListResponse>> {
   const zaklad: string = apiBase();
   if (zaklad.length === 0) return { ok: true, data: { zpravy: [], nextCursor: null } };
-  const params = new URLSearchParams();
+  const params = zpravyListParams(query);
   params.set("klic", klic);
   try {
     const odpoved: Response = await fetch(
@@ -405,11 +377,8 @@ export async function getGlobalZpravy(
 ): Promise<DiskuzeVysledek<ZpravyListResponse>> {
   const zaklad: string = apiBase();
   if (zaklad.length === 0) return { ok: true, data: { zpravy: [], nextCursor: null } };
-  const params = new URLSearchParams();
+  const params = zpravyListParams(query);
   params.set("channel", channel);
-  if (query.limit !== undefined) params.set("limit", String(query.limit));
-  if (query.cursor !== undefined) params.set("cursor", query.cursor);
-  if (query.tail === true) params.set("tail", "1");
   try {
     const odpoved: Response = await fetch(
       `${zaklad}${GLOBALNI_ZPRAVY_PATH}?${params.toString()}`,
@@ -614,11 +583,12 @@ export async function smazSkupinu(id: string): Promise<DiskuzeVysledek<{ ok: tru
 
 export async function getSkupinaZpravy(
   id: string,
+  query: ZpravyListQuery = {},
 ): Promise<DiskuzeVysledek<ZpravyListResponse>> {
   const zaklad: string = apiBase();
   if (zaklad.length === 0) return { ok: true, data: { zpravy: [], nextCursor: null } };
   try {
-    const odpoved: Response = await fetch(`${zaklad}/api/diskuze/skupiny/${id}/zpravy`, {
+    const odpoved: Response = await fetch(`${zaklad}/api/diskuze/skupiny/${id}/zpravy?${zpravyListParams(query).toString()}`, {
       credentials: "include",
       headers: { Accept: "application/json" },
     });

@@ -36,15 +36,15 @@ import {
 import { posliChybu } from "./chyby";
 import { getDb, type Db } from "./db";
 import {
-  ctiIpZRequestu,
-  poddotazPrecteni,
   slozAuthorName,
   slozZobrazovaneJmeno,
   smiPoslatZpravu,
   verejnyAvatarUrl,
   type ProfilProJmeno,
 } from "./diskuze";
+import { nactiPrehledVlaken } from "./prehled-vlaken";
 import { nactiProfily } from "./soukrome";
+import { ctiStrankuCelehoVlakna, nactiStrankuZprav } from "./strankovani-zprav";
 import { ctiR2Nastaveni, FOTKY_NEJSOU_NASTAVENE_ZPRAVA } from "./r2-fotky";
 import {
   ChybiUlozistePriloh,
@@ -54,6 +54,7 @@ import {
   type PripravenaPriloha,
 } from "./zprava-prilohy";
 import { prostredi } from "./prostredi";
+import { smazKlice, smazSkupinu } from "./r2-uklid";
 
 
 interface SkupinaRadek {
@@ -157,95 +158,20 @@ export async function nactiSkupinoveKonverzace(
   const posledniRadky =
     idCtecich.length === 0
       ? []
-      : (
-          await db.execute(sql`
-            SELECT DISTINCT ON (skupina_id)
-              id,
-              skupina_id::text AS skupina_id,
-              autor_id::text AS autor_id,
-              autor_jmeno,
-              text,
-              created_at
-            FROM skupina_zpravy
-            WHERE smazano_at IS NULL
-              AND skupina_id IN (${sql.join(
-                idCtecich.map((id) => sql`${id}::uuid`),
-                sql`, `,
-              )})
-            ORDER BY skupina_id, created_at DESC, id DESC
-          `)
-        ).rows;
-  const pocty =
-    idCtecich.length === 0
-      ? []
-      : (
-          await db.execute(sql`
-            SELECT z.skupina_id::text AS skupina_id, count(*)::int AS pocet
-            FROM skupina_zpravy AS z
-            LEFT JOIN ${poddotazPrecteni(precteni)} AS p
-              ON p.key = ('skupina:' || z.skupina_id::text)
-            WHERE z.smazano_at IS NULL
-              AND z.skupina_id IN (${sql.join(
-                idCtecich.map((id) => sql`${id}::uuid`),
-                sql`, `,
-              )})
-              AND (
-                z.autor_id IS NULL
-                OR lower(z.autor_id::text) <> lower(${uzivatel.id}::text)
-              )
-              AND (${ucetOd}::timestamptz IS NULL OR z.created_at > ${ucetOd}::timestamptz)
-              AND (p.last_read IS NULL OR z.created_at > p.last_read)
-            GROUP BY z.skupina_id
-          `)
-        ).rows;
-  const neprectene = new Map<string, number>();
-  for (const surovy of pocty) {
-    const bunka = surovy as { skupina_id?: unknown; pocet?: unknown };
-    if (typeof bunka.skupina_id !== "string") continue;
-    const pocet = typeof bunka.pocet === "number" ? bunka.pocet : Number(bunka.pocet);
-    neprectene.set(bunka.skupina_id.toLowerCase(), Number.isFinite(pocet) ? pocet : 0);
-  }
-  const posledni = new Map<
-    string,
-    {
-      id: string;
-      autorId: string | null;
-      autorJmeno: string;
-      text: string;
-      createdAt: Date;
-    }
-  >();
-  for (const surovy of posledniRadky) {
-    const bunka = surovy as {
-      id?: unknown;
-      skupina_id?: unknown;
-      autor_id?: unknown;
-      autor_jmeno?: unknown;
-      text?: unknown;
-      created_at?: unknown;
-    };
-    if (
-      typeof bunka.id !== "string" ||
-      typeof bunka.skupina_id !== "string" ||
-      typeof bunka.text !== "string"
-    ) {
-      continue;
-    }
-    const createdAt =
-      bunka.created_at instanceof Date
-        ? bunka.created_at
-        : typeof bunka.created_at === "string"
-          ? new Date(bunka.created_at)
-          : null;
-    if (createdAt === null || Number.isNaN(createdAt.getTime())) continue;
-    posledni.set(bunka.skupina_id.toLowerCase(), {
-      id: bunka.id,
-      autorId: typeof bunka.autor_id === "string" ? bunka.autor_id : null,
-      autorJmeno: typeof bunka.autor_jmeno === "string" ? bunka.autor_jmeno : "",
-      text: bunka.text,
-      createdAt,
-    });
-  }
+      : await nactiPrehledVlaken(
+          db,
+          {
+            vlakna: sql`(
+              SELECT 'skupina:' || id::text AS klic, id AS vazba
+              FROM chat_skupiny
+              WHERE id IN (${sql.join(idCtecich.map((id) => sql`${id}::uuid`), sql`, `)})
+            )`,
+            tabulka: sql`skupina_zpravy`,
+            sloupec: sql`skupina_id`,
+          },
+          { viewerId: uzivatel.id, precteni, ucetOd },
+        );
+  const posledni = new Map(posledniRadky.map((radek) => [radek.klic.toLowerCase(), radek]));
   const profily = await nactiProfily(
     db,
     [...posledni.values()].map((radek) => radek.autorId ?? "").filter((id) => id.length > 0),
@@ -259,7 +185,7 @@ export async function nactiSkupinoveKonverzace(
   for (const skupina of skupiny) {
     const klic = klicSkupiny(skupina.id);
     const muzeCist = muzeCistSkupinu(role, skupina.prava);
-    const radek = muzeCist ? posledni.get(skupina.id.toLowerCase()) : undefined;
+    const radek = muzeCist ? posledni.get(klic.toLowerCase()) : undefined;
     const autor =
       radek === undefined || radek.autorId === null
         ? null
@@ -274,8 +200,7 @@ export async function nactiSkupinoveKonverzace(
       muzeCist,
       muzePsat: muzePsatDoSkupiny(role, skupina.prava),
       lastMessage: zprava,
-      unreadCount:
-        muzeCist && zprava !== null ? (neprectene.get(skupina.id.toLowerCase()) ?? 0) : 0,
+      unreadCount: zprava === null ? 0 : (radek?.neprectene ?? 0),
     });
   }
   return vysledek;
@@ -366,16 +291,15 @@ export function registrujSkupiny(app: Express): void {
           }
           try {
             const db = getDb();
-            const vlozene = await db
-              .insert(chatSkupiny)
-              .values({ nazev })
-              .returning({ id: chatSkupiny.id });
-            const id = vlozene[0]?.id;
-            if (id === undefined) {
-              posliChybu(res, "VNITRNI_CHYBA", "Skupinu se nepodařilo založit.");
-              return;
-            }
-            await ulozPrava(db, id, prava);
+            const id = await db.transaction(async (tx) => {
+              const [nova] = await tx
+                .insert(chatSkupiny)
+                .values({ nazev })
+                .returning({ id: chatSkupiny.id });
+              if (nova === undefined) throw new Error("prázdný returning");
+              await ulozPrava(tx, nova.id, prava);
+              return nova.id;
+            });
             res.status(201).json({ id, nazev, prava });
           } catch {
             posliChybu(res, "VNITRNI_CHYBA", "Skupinu se nepodařilo založit.");
@@ -415,16 +339,20 @@ export function registrujSkupiny(app: Express): void {
           }
           try {
             const db = getDb();
-            const nalezene = await db
-              .update(chatSkupiny)
-              .set({ nazev })
-              .where(eq(chatSkupiny.id, id))
-              .returning({ id: chatSkupiny.id });
-            if (nalezene.length === 0) {
+            const upraveno = await db.transaction(async (tx) => {
+              const nalezene = await tx
+                .update(chatSkupiny)
+                .set({ nazev })
+                .where(eq(chatSkupiny.id, id))
+                .returning({ id: chatSkupiny.id });
+              if (nalezene.length === 0) return false;
+              await ulozPrava(tx, id, prava);
+              return true;
+            });
+            if (!upraveno) {
               posliChybu(res, "NENALEZENO", "Skupina nenalezena.");
               return;
             }
-            await ulozPrava(db, id, prava);
             res.json({ id, nazev, prava });
           } catch {
             posliChybu(res, "VNITRNI_CHYBA", "Skupinu se nepodařilo upravit.");
@@ -450,15 +378,13 @@ export function registrujSkupiny(app: Express): void {
           }
           try {
             const db = getDb();
-            const smazane = await db
-              .delete(chatSkupiny)
-              .where(eq(chatSkupiny.id, id))
-              .returning({ id: chatSkupiny.id });
-            if (smazane.length === 0) {
+            const smazano = await smazSkupinu(db, id);
+            if (smazano === null) {
               posliChybu(res, "NENALEZENO", "Skupina nenalezena.");
               return;
             }
             res.json({ ok: true });
+            void smazKlice(smazano.klice);
           } catch {
             posliChybu(res, "VNITRNI_CHYBA", "Skupinu se nepodařilo smazat.");
           }
@@ -477,6 +403,11 @@ export function registrujSkupiny(app: Express): void {
             posliChybu(res, "NENALEZENO", "Skupina nenalezena.");
             return;
           }
+          const dotaz = ctiStrankuCelehoVlakna(req.query);
+          if (!dotaz.ok) {
+            posliChybu(res, "VALIDATION_ERROR", "Zkontroluj zvýrazněná pole.", dotaz.chybyPoli);
+            return;
+          }
           try {
             const db = getDb();
             const skupina = (await nactiSkupiny(db)).find((polozka) => polozka.id === id);
@@ -488,24 +419,24 @@ export function registrujSkupiny(app: Express): void {
               posliChybu(res, "ZAKAZANO", "Do téhle skupiny nemáš přístup.");
               return;
             }
-            const radky = await db
-              .select()
-              .from(skupinaZpravy)
-              .where(eq(skupinaZpravy.skupinaId, id))
-              .orderBy(asc(skupinaZpravy.createdAt), asc(skupinaZpravy.id));
             // Tombstones stay; doplnStavZprav empties them and drops hidden ones.
-            const viditelne = radky;
+            const { radky, nextCursor } = await nactiStrankuZprav(
+              db,
+              skupinaZpravy,
+              eq(skupinaZpravy.skupinaId, id),
+              dotaz.stranka,
+            );
             const profily = await nactiProfily(
               db,
-              viditelne.map((radek) => radek.autorId ?? "").filter((hodnota) => hodnota.length > 0),
+              radky.map((radek) => radek.autorId ?? "").filter((hodnota) => hodnota.length > 0),
             );
             const prilohy = await nactiMapuPriloh(
               db,
               "skupina",
-              viditelne.map((radek) => radek.id),
+              radky.map((radek) => radek.id),
             );
             const zpravy: ApiZprava[] = [];
-            for (const radek of viditelne) {
+            for (const radek of radky) {
               const autor =
                 radek.autorId === null
                   ? null
@@ -513,7 +444,7 @@ export function registrujSkupiny(app: Express): void {
               const zprava = naZpravu(radek, autor, prilohy.get(radek.id) ?? []);
               if (zprava !== null) zpravy.push(zprava);
             }
-            res.json({ zpravy: await doplnStavZprav(db, "skupina", zpravy, uzivatel.id), nextCursor: null });
+            res.json({ zpravy: await doplnStavZprav(db, "skupina", zpravy, uzivatel.id), nextCursor });
           } catch {
             posliChybu(res, "VNITRNI_CHYBA", "Zprávy skupiny se nepodařilo načíst.");
           }
@@ -532,7 +463,7 @@ export function registrujSkupiny(app: Express): void {
             posliChybu(res, "NENALEZENO", "Skupina nenalezena.");
             return;
           }
-          if (!smiPoslatZpravu(ctiIpZRequestu(req))) {
+          if (!smiPoslatZpravu(uzivatel.id)) {
             posliChybu(
               res,
               "MOC_POZADAVKU",

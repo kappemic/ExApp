@@ -130,6 +130,31 @@ export function slucVlakno(
   return vyhodnotSlouceni(mistni, zeServeru, volby).zpravy;
 }
 
+/**
+ * True when more messages arrived than one page holds, so the newest page
+ * does not reach the messages on screen. Merging would hide the gap.
+ */
+export function chybiZpravyMezi(
+  mistni: readonly ApiZprava[],
+  zeServeru: readonly ApiZprava[],
+  nextCursor: string | null,
+): boolean {
+  if (nextCursor === null || mistni.length === 0 || zeServeru.length === 0) return false;
+  const mistniId: Set<string> = new Set(mistni.map((zprava) => zprava.id));
+  return !zeServeru.some((zprava) => mistniId.has(zprava.id));
+}
+
+/** Puts an older page in front of the thread. Messages already on screen win. */
+export function pridejStarsi(
+  mistni: readonly ApiZprava[],
+  starsi: readonly ApiZprava[],
+  skrytId: ReadonlySet<string>,
+): ApiZprava[] {
+  const mistniId: Set<string> = new Set(mistni.map((zprava) => zprava.id));
+  const nove: ApiZprava[] = starsi.filter((zprava) => !mistniId.has(zprava.id) && !skrytId.has(zprava.id));
+  return serad([...nove, ...mistni]);
+}
+
 /** Skip a React update when the visible thread did not change. */
 export function vlaknaSeLisi(
   predchozi: readonly ApiZprava[],
