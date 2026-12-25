@@ -31,10 +31,12 @@ import { kompreseOdpovedi } from "./komprese";
 import { cestaKeKlientovi, maVestavenehoKlienta, registrujStatickehoKlienta } from "./staticky-klient";
 import { registrujStatistiky } from "./statistiky-routes";
 import { registrujStravu } from "./strava-routes";
+import { registrujObnovuHesla } from "./obnova-hesla-routes";
 import { registrujUcty, smazExpirovaneKody } from "./ucty-routes";
 import { srovnejStavyObsazenosti } from "./vypravy";
 import { registrujVypravy } from "./vypravy-routes";
 import { registrujPush } from "./push-routes";
+import { registrujVolbyOznameni } from "./volby-oznameni-routes";
 import { spustPripominkyVyprav } from "./push";
 import { registrujZiveUdalosti } from "./zive-udalosti";
 import { registrujAkceZprav } from "./zpravy-akce-routes";
@@ -99,6 +101,7 @@ app.get("/api/health", (_req: Request, res: Response) => {
 });
 
 registrujUcty(app);
+registrujObnovuHesla(app);
 registrujVypravy(app);
 registrujCleny(app);
 registrujFotkyVyprav(app);
@@ -114,6 +117,7 @@ registrujSkupiny(app);
 registrujCestaSnimky(app);
 registrujZpevnik(app);
 registrujPush(app);
+registrujVolbyOznameni(app);
 registrujZiveUdalosti(app);
 registrujAkceZprav(app);
 registrujDiscord(app);

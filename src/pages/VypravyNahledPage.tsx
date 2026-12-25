@@ -68,8 +68,8 @@ type KategorieOkna = "probihajici" | "nadchazejici" | "neuzavrene" | "probehle";
 /** Page size of the history archive (`GET /api/expeditions?stav=proběhlá`). */
 const HISTORIE_PAGE_SIZE = 12;
 
-/** Jak dlouho se čeká na živý seznam, než se ukáže ten zabalený při buildu. */
-const CEKANI_NA_SERVER_MS = 4000;
+/** Po téhle době se místo kostry nabídne nový pokus. Opožděná odpověď se ještě použije. */
+const CEKANI_NA_SERVER_MS = 10_000;
 
 /** Poslední seznam ze serveru. Návrat na stránku jím začne a nepřeblikne přes starý. */
 let posledniZivySeznam: Expedition[] | null = null;
@@ -193,6 +193,17 @@ function SeznamRadku({
   );
 }
 
+/** Server neodpověděl a v telefonu není uložená kopie. */
+function NacteniSelhalo({ onZnovu }: { onZnovu: () => void }): JSX.Element {
+  return (
+    <NahledPrazdne
+      nadpis="Výpravy se nepodařilo načíst"
+      text="Zkontroluj připojení a zkus to znovu."
+      akce={{ popisek: "Zkusit znovu", onClick: onZnovu }}
+    />
+  );
+}
+
 /** Celý seznam jednoho druhu. Nadpisy sekcí jen tam, kde jsou sekce dvě. */
 function StrankaDruhu({
   druh,
@@ -263,6 +274,8 @@ export default function VypravyNahledPage({ druh }: { druh?: DruhVyprav } = {}):
   const [expedice, setExpedice] = useState<Expedition[]>(
     () => posledniZivySeznam ?? (apiBase().length > 0 ? [] : getExpeditionsSync().data),
   );
+  const [nacteniSelhalo, setNacteniSelhalo] = useState<boolean>(false);
+  const [pokus, setPokus] = useState<number>(0);
   const zmeneneRef = useRef<Set<string>>(new Set());
   const smazaneRef = useRef<Set<string>>(new Set());
   const [schuzky, setSchuzky] = useState<ApiSchuzka[]>([]);
@@ -310,24 +323,26 @@ export default function VypravyNahledPage({ druh }: { druh?: DruhVyprav } = {}):
     return () => {
       zruseno = true;
     };
-  }, []);
+  }, [pokus]);
 
   useEffect(() => {
     let zruseno = false;
-    // Pomalý nebo nedostupný server: ukáže se seznam zabalený při buildu.
-    const zabaleny = (): void => {
-      if (posledniZivySeznam === null) {
-        setExpedice((prev) => (prev.length > 0 ? prev : getExpeditionsSync().data));
+    // Pomalý nebo nedostupný server: zůstane, co už na stránce je, jinak chyba.
+    const selhalo = (): void => {
+      if (posledniZivySeznam === null && apiBase().length > 0) {
+        const drive = getExpeditionsSync().data;
+        if (drive.length > 0) setExpedice((prev) => (prev.length > 0 ? prev : drive));
+        else setNacteniSelhalo(true);
       }
       setNacita(false);
     };
-    const casovac = window.setTimeout(zabaleny, CEKANI_NA_SERVER_MS);
+    const casovac = window.setTimeout(selhalo, CEKANI_NA_SERVER_MS);
     void (async (): Promise<void> => {
       const zive = await getExpeditions();
       if (zruseno) return;
       window.clearTimeout(casovac);
       if (zive.source !== "db") {
-        zabaleny();
+        selhalo();
         return;
       }
       setExpedice((prev) => {
@@ -335,13 +350,14 @@ export default function VypravyNahledPage({ druh }: { druh?: DruhVyprav } = {}):
         posledniZivySeznam = dalsi;
         return dalsi;
       });
+      setNacteniSelhalo(false);
       setNacita(false);
     })();
     return () => {
       zruseno = true;
       window.clearTimeout(casovac);
     };
-  }, []);
+  }, [pokus]);
 
   useEffect(() => {
     let zruseno = false;
@@ -375,7 +391,7 @@ export default function VypravyNahledPage({ druh }: { druh?: DruhVyprav } = {}):
     return () => {
       zruseno = true;
     };
-  }, [historieStranka]);
+  }, [historieStranka, pokus]);
 
   useEffect(() => {
     const casovac = setTimeout(() => {
@@ -568,6 +584,12 @@ export default function VypravyNahledPage({ druh }: { druh?: DruhVyprav } = {}):
     setSchuzkaForm({ rezim: "nova", datum: denDetail ?? dnesYmd });
   }
 
+  function zkusZnovu(): void {
+    setNacteniSelhalo(false);
+    setNacita(true);
+    setPokus((pred) => pred + 1);
+  }
+
   function zrusHledani(): void {
     setDotaz("");
     setDebouncedDotaz("");
@@ -604,9 +626,9 @@ export default function VypravyNahledPage({ druh }: { druh?: DruhVyprav } = {}):
             else setSchuzkaChyba(nova.chyba);
             return;
           }
-          const vynechano = await smazSchuzku(rada.id, "vyskyt", den);
+          const vynechano = await smazSchuzku(rada.id, "vyskyt", den, true);
           if (!vynechano.ok) {
-            await smazSchuzku(nova.data.schuzka.id, "rada");
+            await smazSchuzku(nova.data.schuzka.id, "rada", undefined, true);
             setSchuzkaOdesilaSe(false);
             setSchuzkaChyba(vynechano.chyba);
             return;
@@ -870,6 +892,8 @@ export default function VypravyNahledPage({ druh }: { druh?: DruhVyprav } = {}):
                 <>
                 {nacita ? (
                   <KostraVyprav jenRadky={druh !== undefined} />
+                ) : nacteniSelhalo ? (
+                  <NacteniSelhalo onZnovu={zkusZnovu} />
                 ) : hledaSe && pocetVysledku === 0 ? (
                   <NahledPrazdne
                     nadpis="Nic jsme nenašli"
@@ -1017,6 +1041,11 @@ export default function VypravyNahledPage({ druh }: { druh?: DruhVyprav } = {}):
                 </>
               ) : (
                 <section aria-label="Kalendář výprav a schůzek">
+                  {nacteniSelhalo ? (
+                    <div className="mb-4">
+                      <NacteniSelhalo onZnovu={zkusZnovu} />
+                    </div>
+                  ) : null}
                   {schuzkaOznameni !== null ? (
                     <p role="status" className="mb-4 rounded-2xl bg-mlha px-4 py-3 text-sm text-inkoust">
                       {schuzkaOznameni}

@@ -489,7 +489,7 @@ async function main(): Promise<void> {
     idVypravy = "";
     zkontroluj(
       "smazaná výprava už neexistuje",
-      await volej("GET", `/api/expeditions/${noveId}`, null),
+      await volej("GET", `/api/expeditions/${noveId}`, cookieAdmin),
       404,
       "NENALEZENO",
     );

@@ -158,32 +158,12 @@ async function main(): Promise<void> {
   }
 
   try {
-    // 1) Veřejné čtení + query hranice
+    // 1) Čtení bez session
     zkontroluj(
-      "GET list je veřejný",
+      "GET list bez session → 401",
       await volej("GET", "/api/expeditions", null),
-      200,
-    );
-    zkontroluj(
-      "GET detail neznámé → 404",
-      await volej("GET", "/api/expeditions/sem-nic-neni", null),
-      404,
-      "NENALEZENO",
-    );
-    zkontroluj(
-      "GET list ?stav=nesmysl → 422",
-      await volej("GET", "/api/expeditions?stav=nesmysl", null),
-      422,
-      "VALIDATION_ERROR",
-    );
-    zkontroluj(
-      "GET list ?stav=proběhlá + stránkování → 200",
-      await volej(
-        "GET",
-        "/api/expeditions?stav=prob%C4%9Bhl%C3%A1&page=1&pageSize=5",
-        null,
-      ),
-      200,
+      401,
+      "NEPRIHLASEN",
     );
 
     // 2) Bez session → 401 (i na neexistujícím id — auth je první)
@@ -259,6 +239,27 @@ async function main(): Promise<void> {
     });
     const cookieUser = await cookieZRegistrace(email1, kodPlatny);
     zkontroluj(
+      "GET detail neznámé → 404",
+      await volej("GET", "/api/expeditions/sem-nic-neni", cookieUser),
+      404,
+      "NENALEZENO",
+    );
+    zkontroluj(
+      "GET list ?stav=nesmysl → 422",
+      await volej("GET", "/api/expeditions?stav=nesmysl", cookieUser),
+      422,
+      "VALIDATION_ERROR",
+    );
+    zkontroluj(
+      "GET list ?stav=proběhlá + stránkování → 200",
+      await volej(
+        "GET",
+        "/api/expeditions?stav=prob%C4%9Bhl%C3%A1&page=1&pageSize=5",
+        cookieUser,
+      ),
+      200,
+    );
+    zkontroluj(
       "POST expedice jako USER → 403",
       await volej("POST", "/api/expeditions", cookieUser, {}),
       403,
@@ -323,7 +324,7 @@ async function main(): Promise<void> {
     );
     zkontroluj(
       "GET detail → 200",
-      await volej("GET", `/api/expeditions/${idVypravy}`, null),
+      await volej("GET", `/api/expeditions/${idVypravy}`, cookieAdmin),
       200,
     );
     zkontroluj(
@@ -466,7 +467,7 @@ async function main(): Promise<void> {
     idVypravy = "";
     zkontroluj(
       "GET smazané → 404",
-      await volej("GET", `/api/expeditions/${noveId}`, null),
+      await volej("GET", `/api/expeditions/${noveId}`, cookieAdmin),
       404,
       "NENALEZENO",
     );

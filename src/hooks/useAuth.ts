@@ -43,6 +43,7 @@ import {
   ADMIN_CODES_PATH,
   LOGIN_PATH,
   ME_PATH,
+  OBNOVA_HESLA_PATH,
   OVERENI_KODU_PATH,
   REGISTER_PATH,
   VALIDACE,
@@ -136,6 +137,7 @@ export type PoleRegistrace =
   | "trida"
   | "kod";
 export type PolePrihlaseni = "email" | "heslo";
+export type PoleObnovy = PolePrihlaseni | "kod";
 
 export interface AuthVysledek<TPole extends string> {
   uspech: boolean;
@@ -544,6 +546,9 @@ const OPAKOVANI_OVERENI_MS = 20_000;
 
 const BEZ_SPOJENI_PRIHLASENI =
   "Nejde se spojit se serverem. Přihlášení potřebuje připojení k internetu.";
+const BEZ_SPOJENI =
+  "Nejde se spojit se serverem. Zkus to znovu, až budeš online.";
+const JEN_SE_SERVEREM = "Tohle v ukázce bez serveru nejde.";
 const BEZ_SPOJENI_REGISTRACE =
   "Nejde se spojit se serverem. Registrace potřebuje připojení k internetu.";
 const BEZ_SPOJENI_KOD =
@@ -558,7 +563,7 @@ const BEZ_SPOJENI_NOVY_KOD =
  */
 async function volejBackend(
   cesta: string,
-  metoda: "GET" | "POST",
+  metoda: "GET" | "POST" | "DELETE",
   payload?: Record<string, unknown>,
   signal?: AbortSignal,
 ): Promise<OdpovedBackendu> {
@@ -736,6 +741,17 @@ function mapaChybyRegistrace(
   return { uspech: false, chyba: OBECNA_CHYBA, chybyPoli: {} };
 }
 
+/** Chyba serveru rozdělená na hlášku formuláře a hlášky u polí. */
+function chybaFormulare<TPole extends string>(telo: unknown, pole: readonly TPole[]): AuthVysledek<TPole> {
+  if (!jeApiChyba(telo)) return { uspech: false, chyba: OBECNA_CHYBA, chybyPoli: {} };
+  const chybyPoli: Partial<Record<TPole, string>> = {};
+  for (const klic of pole) {
+    const hlaska = prvniHlaska(telo.error.details ?? {}, klic);
+    if (hlaska !== null) chybyPoli[klic] = hlaska;
+  }
+  return { uspech: false, chyba: telo.error.message, chybyPoli };
+}
+
 function mapaChybyPrihlaseni(
   status: number,
   telo: unknown,
@@ -825,6 +841,10 @@ interface AuthKontext {
   register: (vstup: RegistraceVstup) => Promise<AuthVysledek<PoleRegistrace>>;
   login: (vstup: PrihlaseniVstup) => Promise<AuthVysledek<PolePrihlaseni>>;
   overKod: (kod: string) => Promise<VysledekOvereniKodu>;
+  /** Nové heslo s jednorázovým kódem. Úspěch rovnou přihlásí. */
+  obnovHeslo: (vstup: { email: string; kod: string; heslo: string }) => Promise<AuthVysledek<PoleObnovy>>;
+  /** Smaže vlastní účet. Úspěch smaže i data v tomhle zařízení. */
+  smazVlastniUcet: (heslo: string) => Promise<AuthVysledek<"heslo">>;
   odhlasit: () => void;
   /**
    * Obdoba POST /api/admin/codes — expirace fixně +10 minut.
@@ -1244,6 +1264,56 @@ export function AuthProvider({ children }: { children: ReactNode }): JSX.Element
     [prijmiUcet],
   );
 
+  const obnovHeslo = useCallback(
+    async (vstup: { email: string; kod: string; heslo: string }): Promise<AuthVysledek<PoleObnovy>> => {
+      const chybyPoli: Partial<Record<PoleObnovy, string>> = {};
+      // Společná hláška mluví o pozvánkovém kódu, tenhle je na heslo.
+      const chybaKodu = vstup.kod.trim().length === 0 ? "Zadej kód." : validujTvarKodu(vstup.kod);
+      const chybaEmailu = validujEmail(vstup.email);
+      const chybaHesla = validujHeslo(vstup.heslo);
+      if (chybaKodu !== null) chybyPoli.kod = chybaKodu;
+      if (chybaEmailu !== null) chybyPoli.email = chybaEmailu;
+      if (chybaHesla !== null) chybyPoli.heslo = chybaHesla;
+      if (Object.keys(chybyPoli).length > 0) {
+        return { uspech: false, chyba: "Zkontroluj zvýrazněná pole.", chybyPoli };
+      }
+      if (cekaOdhlaseni()) await dokonciOdhlaseni();
+      const odpoved = await volejBackend(OBNOVA_HESLA_PATH, "POST", {
+        email: vstup.email.trim().toLowerCase(),
+        kod: normalizujKod(vstup.kod),
+        heslo: vstup.heslo,
+      });
+      if (odpoved.druh !== "odpoved") {
+        return { uspech: false, chyba: odpoved.druh === "sit" ? BEZ_SPOJENI : JEN_SE_SERVEREM, chybyPoli: {} };
+      }
+      const uzivatel = ctiUsera(odpoved.telo);
+      if (odpoved.status !== 200 || uzivatel === null) {
+        return chybaFormulare(odpoved.telo, ["email", "kod", "heslo"]);
+      }
+      generaceRef.current += 1;
+      nastavCekaOdhlaseni(false);
+      nastavTrvalost(true);
+      prijmiUcet(uzivatel);
+      return { uspech: true, chyba: null, chybyPoli: {} };
+    },
+    [prijmiUcet],
+  );
+
+  const smazVlastniUcet = useCallback(
+    async (heslo: string): Promise<AuthVysledek<"heslo">> => {
+      const odpoved = await volejBackend(ME_PATH, "DELETE", { heslo });
+      if (odpoved.druh !== "odpoved") {
+        return { uspech: false, chyba: odpoved.druh === "sit" ? BEZ_SPOJENI : JEN_SE_SERVEREM, chybyPoli: {} };
+      }
+      if (odpoved.status !== 200) return chybaFormulare(odpoved.telo, ["heslo"]);
+      // Cookie smazal server, čekat na odhlášení není na co.
+      generaceRef.current += 1;
+      zahodUcet(true);
+      return { uspech: true, chyba: null, chybyPoli: {} };
+    },
+    [zahodUcet],
+  );
+
   const odhlasit = useCallback((): void => {
     generaceRef.current += 1;
     if (apiBase().length > 0) {
@@ -1375,10 +1445,12 @@ export function AuthProvider({ children }: { children: ReactNode }): JSX.Element
       register,
       login,
       overKod,
+      obnovHeslo,
+      smazVlastniUcet,
       odhlasit,
       generujKod,
     };
-  }, [user, isLoading, bezOvereni, overZnovu, jeBootstrap, kody, register, login, overKod, odhlasit, generujKod, nastaveniOpravneni, nastavOpravneni]);
+  }, [user, isLoading, bezOvereni, overZnovu, jeBootstrap, kody, register, login, overKod, obnovHeslo, smazVlastniUcet, odhlasit, generujKod, nastaveniOpravneni, nastavOpravneni]);
 
   return createElement(AuthContext.Provider, { value: hodnota }, children);
 }

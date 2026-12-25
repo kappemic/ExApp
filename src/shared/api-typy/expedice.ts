@@ -186,6 +186,7 @@ export const VALIDACE = {
   bioMaxDelka: 500,
   zpravaTextMinDelka: 1,
   zpravaTextMaxDelka: 1000,
+  vzkazMaxDelka: 300,
   zpravyLimitDefault: 50,
   zpravyLimitMax: 100,
   /** Největší jedna příloha zprávy (10 MiB). */
@@ -284,6 +285,7 @@ export const VALIDACNI_ZPRAVY = {
   schuzkaOpakovaniNeplatne: "Opakování musí být „jednorázová“, nebo „týdenní“.",
   zpravaTextPovinny: "Napiš zprávu.",
   zpravaTextDlouhy: "Zpráva může mít nejvýš 1000 znaků.",
+  vzkazDlouhy: "Vzkaz může mít nejvýš 300 znaků.",
 } as const;
 
 /**
@@ -387,6 +389,8 @@ export const EXPEDICE_UZAVRIT_VZOR = "/api/expeditions/:id/uzavrit" as const;
 /** Detail jednoho účastníka pro dodatečnou správu po uzavření (varianta A, aditivní). */
 export const EXPEDICE_UCASTNIK_DETAIL_VZOR =
   "/api/expeditions/:id/ucastnici/:ucastnikId" as const;
+/** Pořadník plné výpravy: POST = zařadit sebe, DELETE = odejít z pořadníku. */
+export const EXPEDICE_NAHRADNICI_VZOR = "/api/expeditions/:id/nahradnici" as const;
 
 /** Staví URL detailu: `/api/expeditions/sumava-trijezerska-slat`. */
 export function expediceDetailPath(id: string): `/api/expeditions/${string}` {
@@ -406,6 +410,11 @@ export function prihlasitPath(id: string): `/api/expeditions/${string}/prihlasit
 /** Staví URL odhlášení z výpravy. */
 export function odhlasitPath(id: string): `/api/expeditions/${string}/odhlasit` {
   return `/api/expeditions/${id}/odhlasit`;
+}
+
+/** Staví URL pořadníku náhradníků. */
+export function nahradniciPath(id: string): `/api/expeditions/${string}/nahradnici` {
+  return `/api/expeditions/${id}/nahradnici`;
 }
 
 /** Staví URL uzavření výpravy (včetně docházky). */
@@ -452,9 +461,11 @@ export interface ApiUcastnik {
    * nebo účastník bez účtu (jen `clenId`).
    */
   avatarUrl?: string | null;
+  /** Vzkaz z přihlášky. Server ho posílá jen organizátorovi výpravy. */
+  vzkaz?: string;
 }
 
-/** Query pro GET /api/expeditions (seznam + historie, vše PUBLIC). */
+/** Query pro GET /api/expeditions (seznam + historie, vše USER). */
 export interface ExpediceListQuery {
   /** `stav=proběhlá` = historie; bez filtru = nadcházející + proběhlé. */
   stav?: StavVypravy;
@@ -525,7 +536,7 @@ export interface ApiCestaSnimek {
   vyska?: number;
 }
 
-/** Detail výpravy pro modal (PUBLIC — čte i nepřihlášený). */
+/** Detail výpravy pro modal (USER — jen přihlášení). */
 export interface ExpediceDetailResponse {
   expedice: ApiExpedice;
   /** Screenshots of the trip there. Empty when nobody uploaded any. */
@@ -539,6 +550,32 @@ export interface UcastniciListResponse {
   ucastnici: ApiUcastnik[];
   /** Snapshot hlavičky pro modal (kapacita + stav bez druhého volání). */
   expedice: ApiExpedice;
+  /** Náhradníci podle pořadí. Chybí, když výprava pořadník nemá (den odjezdu, archiv). */
+  nahradnici?: ApiNahradnik[];
+}
+
+/** Čeká na uvolněné místo. Pořadí určuje pozice v seznamu. */
+export interface ApiNahradnik {
+  userId: UserId;
+  jmeno: string;
+  avatarUrl: string | null;
+  createdAt: string;
+}
+
+/** Zařazení sebe mezi náhradníky. Když se mezitím uvolnilo místo, rovnou `prihlasen`. */
+export interface PridatSeMeziNahradnikyResponse {
+  stav: "nahradnik" | "prihlasen";
+}
+
+/** Odchod z pořadníku. Idempotentní. */
+export interface OdejitZNahradnikuResponse {
+  ok: true;
+}
+
+/** Tělo je nepovinné. */
+export interface PrihlasitNaVypravuRequest {
+  /** Vzkaz pro organizátora, nejvýš 300 znaků. */
+  vzkaz?: string | null;
 }
 
 /** Přihlášení sebe (USER). Plná výprava → 409 KAPACITA_PLNA. */
@@ -581,7 +618,7 @@ export interface UzavritVypravuResponse {
 /* Hranice admin vs user — jediná definice pro middleware i UI.        */
 /* Fáze 1 cesty zamčeny v PRISTUP; Krok 2 cesty v PRISTUP_KROK2         */
 /* (odděleně, protože POST /api/expeditions je ADMIN, zatímco          */
-/* GET /api/expeditions je PUBLIC — klíč je metoda + cesta, viz        */
+/* GET /api/expeditions je USER — klíč je metoda + cesta, viz        */
 /* MATICE_EXPEDICE níže).                                              */
 /* ------------------------------------------------------------------ */
 
@@ -600,7 +637,7 @@ export const PRISTUP: Record<ChranenaCesta, AuthRole | "PUBLIC"> = {
   [REGISTER_PATH]: "PUBLIC",
   [LOGIN_PATH]: "PUBLIC",
   [ME_PATH]: "USER",
-  [EXPEDITIONS_PATH]: "PUBLIC",
+  [EXPEDITIONS_PATH]: "USER",
   [CLENOVE_PATH]: "ADMIN",
   [CLEN_DETAIL_VZOR]: "ADMIN",
 } as const;
@@ -612,23 +649,25 @@ export type Krok2Cesta =
   | typeof EXPEDICE_PRIHLASIT_VZOR
   | typeof EXPEDICE_ODHLASIT_VZOR
   | typeof EXPEDICE_UZAVRIT_VZOR
-  | typeof EXPEDICE_UCASTNIK_DETAIL_VZOR;
+  | typeof EXPEDICE_UCASTNIK_DETAIL_VZOR
+  | typeof EXPEDICE_NAHRADNICI_VZOR;
 
 /**
  * Hranice pro vzory Kroku 2 (bez rozlišení metody — přísnější z dvojice).
  * Přesná metoda + cesta viz MATICE_EXPEDICE (POST/PATCH/DELETE detailu
- * je ADMIN, GET detailu je PUBLIC).
+ * je ADMIN, GET detailu je USER).
  * Výjimka s rozlišením metody: `EXPEDICE_UCASTNICI_VZOR` je GET = USER,
  * ale POST na stejné cestě (dodatečné přidání po uzavření, varianta A)
  * je ADMIN — viz MATICE_EXPEDICE. Zápis do vzoru se proto řídí metodou.
  */
 export const PRISTUP_KROK2: Record<Krok2Cesta, AuthRole | "PUBLIC"> = {
-  [EXPEDICE_DETAIL_VZOR]: "PUBLIC",
+  [EXPEDICE_DETAIL_VZOR]: "USER",
   [EXPEDICE_UCASTNICI_VZOR]: "USER",
   [EXPEDICE_PRIHLASIT_VZOR]: "USER",
   [EXPEDICE_ODHLASIT_VZOR]: "USER",
   [EXPEDICE_UZAVRIT_VZOR]: "ADMIN",
   [EXPEDICE_UCASTNIK_DETAIL_VZOR]: "ADMIN",
+  [EXPEDICE_NAHRADNICI_VZOR]: "USER",
 } as const;
 
 export type ExpediceMetoda = "GET" | "POST" | "PATCH" | "DELETE";
@@ -643,13 +682,13 @@ export interface MaticeRadek {
 /**
  * Matice oprávnění Kroku 2 (metoda + cesta → kdo smí).
  * ADMIN smí vše; USER jen čtení detailu/seznamu + vlastní účast;
- * nepřihlášený jen PUBLIC. Middleware kontroluje metodu i vzor.
+ * nepřihlášený nic. Middleware kontroluje metodu i vzor.
  */
 export const MATICE_EXPEDICE: readonly MaticeRadek[] = [
   {
     metoda: "GET",
     cesta: EXPEDITIONS_PATH,
-    kdo: "PUBLIC",
+    kdo: "USER",
     uspech: "200 + ExpediceListResponse (?stav=proběhlá = historie)",
   },
   {
@@ -661,7 +700,7 @@ export const MATICE_EXPEDICE: readonly MaticeRadek[] = [
   {
     metoda: "GET",
     cesta: EXPEDICE_DETAIL_VZOR,
-    kdo: "PUBLIC",
+    kdo: "USER",
     uspech: "200 + ExpediceDetailResponse",
   },
   {
@@ -693,6 +732,18 @@ export const MATICE_EXPEDICE: readonly MaticeRadek[] = [
     cesta: EXPEDICE_ODHLASIT_VZOR,
     kdo: "USER",
     uspech: "200 + OdhlasitResponse (idempotentní)",
+  },
+  {
+    metoda: "POST",
+    cesta: EXPEDICE_NAHRADNICI_VZOR,
+    kdo: "USER",
+    uspech: "201 + PridatSeMeziNahradnikyResponse",
+  },
+  {
+    metoda: "DELETE",
+    cesta: EXPEDICE_NAHRADNICI_VZOR,
+    kdo: "USER",
+    uspech: "200 + OdejitZNahradnikuResponse (idempotentní)",
   },
   {
     metoda: "PATCH",

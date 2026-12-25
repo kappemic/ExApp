@@ -11,9 +11,13 @@ import { nactiCleny } from "../../lib/admin-clenove";
 import { casKZobrazeni } from "../../lib/evropsky-cas";
 import { formatCelyDatum } from "../../lib/expedition-utils";
 import { vyskytySchuzky } from "../../lib/kalendar";
+import { kalendarSchuzky, prvniTerminDoKalendare } from "../../lib/kalendar-soubor";
+import { dnesniDatumYmd } from "../../lib/expedition-utils";
+import { TLACITKO_SEKUNDARNI } from "../ovladani";
 import type { RozsahMazaniSchuzky } from "../../shared/api-types";
 import type { ApiSchuzka } from "../../shared/api-types";
 import ConfirmDialog from "./ConfirmDialog";
+import PridatDoKalendare from "./PridatDoKalendare";
 
 interface SchuzkaDetailSheetProps {
   schuzka: ApiSchuzka;
@@ -148,6 +152,8 @@ export default function UdalostModal(props: SchuzkaDetailSheetProps): JSX.Elemen
     },
   ];
 
+  const doKalendareOd = prvniTerminDoKalendare(schuzka, datumVyskytu, dnesniDatumYmd());
+
   const dalsiTerminy = useMemo(() => {
     if (schuzka.opakovani !== "tydenni") return [];
     const vynech = new Set(schuzka.vynecheneVyskyty ?? []);
@@ -204,6 +210,13 @@ export default function UdalostModal(props: SchuzkaDetailSheetProps): JSX.Elemen
                 ))}
               </ul>
             </>
+          ) : null}
+          {doKalendareOd !== null ? (
+            <PridatDoKalendare
+              vytvor={() => kalendarSchuzky(schuzka, doKalendareOd, window.location.origin)}
+              trida={`${TLACITKO_SEKUNDARNI} w-full`}
+              poznamka={opakuje ? "Přidá se celé opakování." : undefined}
+            />
           ) : null}
         </div>
         {muzeSpravovat ? (

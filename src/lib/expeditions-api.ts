@@ -1,4 +1,3 @@
-import { apiBase } from "./api-base";
 import { jeRecord } from "./api-odpoved";
 /**
  * Tenká read vrstva pro výpravy (Krok 4 – klient s BFF fallbackem).
@@ -29,17 +28,18 @@ import { jeRecord } from "./api-odpoved";
  */
 
 import generatedSnapshot from "../data/expeditions.generated.json";
+import { apiBase } from "./api-base";
 import { expediceListUrl, jeVolitelneNahledFotkaId } from "../shared/api-types";
 import type { ExpediceListQuery, Strankovani } from "../shared/api-types";
 import type { Expedition } from "./mock-expeditions";
 import { mockExpeditions } from "./mock-expeditions";
 
 /** Odkud data skutečně pocházejí. Rozšiřitelné přidáním hodnoty, nikdy přejmenováním. */
-export type ExpeditionSource = "db" | "db-snapshot" | "mock-fallback";
+export type ExpeditionSource = "db" | "db-snapshot" | "mock-fallback" | "pamet";
 
 /**
  * Strojově čitelný důvod fallbacku. `undefined` = živá data byla platná.
- * `BACKEND_*` = BFF selhal a vrátil se sync snapshot / mocky.
+ * `BACKEND_*` = BFF selhal, `data` je naposledy načtený seznam, nebo prázdno.
  */
 export type ExpeditionsErrorCode =
   | "SNAPSHOT_NEVALIDNI"
@@ -214,11 +214,22 @@ function fallbackNaSync(
   return { ...sync, errorCode: kod };
 }
 
+/** Poslední celý seznam ze serveru. Jen v paměti, po obnovení stránky je prázdný. */
+let posledniZive: { data: Expedition[]; generatedAt: string } | null = null;
+
 /**
- * Synchronní read pro stávající UI. Vrací snapshot, jinak mock fallback.
- * UI vzhled nemění – stejných 7 položek jako dosud, když je snapshot čerstvý.
+ * Synchronní read. Se serverem vrací jen to, co už server v této relaci poslal,
+ * jinak prázdno: seznam zabalený při buildu je starý a ukazoval by zrušené výpravy.
+ * Snapshot a mocky patří jen offline/demo klientovi bez `VITE_API_BASE_URL`.
  */
 export function getExpeditionsSync(): ExpeditionsResult {
+  if (apiBase().length > 0) {
+    return {
+      data: posledniZive?.data ?? [],
+      source: "pamet",
+      generatedAt: posledniZive?.generatedAt ?? null,
+    };
+  }
   const parsed = parseSnapshot(generatedSnapshot);
   if (parsed === null) {
     return fallback("SNAPSHOT_NEVALIDNI");
@@ -237,7 +248,7 @@ export function getExpeditionsSync(): ExpeditionsResult {
 
 /**
  * Asynchronní varianta kontraktu: nejdřív živý BFF
- * (`GET {VITE_API_BASE_URL}/api/expeditions`, veřejné, bez secretu),
+ * (`GET {VITE_API_BASE_URL}/api/expeditions`, jen pro přihlášené),
  * při jakémkoliv selhání padá zpět na `getExpeditionsSync()`.
  * Nikdy nevyhazuje. Prázdná DB vrátí prázdné pole se `source: "db"`
  * (UI pak ukáže prázdný stav – zdrojem pravdy je server).
@@ -255,6 +266,7 @@ export async function getExpeditions(
   let odpoved: Response;
   try {
     odpoved = await fetch(`${zaklad}${expediceListUrl(query ?? {})}`, {
+      credentials: "include",
       headers: { Accept: "application/json" },
     });
   } catch {
@@ -277,10 +289,14 @@ export async function getExpeditions(
   if (pagination === null) {
     return fallbackNaSync("BACKEND_CHYBA");
   }
+  const data = expedice.map(normalizujExpedici);
+  const generatedAt = new Date().toISOString();
+  // Filtr nebo stránka není celý seznam, do paměti nepatří.
+  if (query === undefined) posledniZive = { data, generatedAt };
   return {
-    data: expedice.map(normalizujExpedici),
+    data,
     source: "db",
-    generatedAt: new Date().toISOString(),
+    generatedAt,
     ...(pagination === undefined ? {} : { pagination }),
   };
 }

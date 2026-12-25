@@ -351,12 +351,3 @@ export function jeVlaknoNeprectene(
   if (latestMessageAt === null) return false;
   return jeZpravaNeprectena(latestMessageAt, lastReadAt, ucetOd);
 }
-
-/** Anonymní meta — lastReadAt null, unread vždy false (bez personalizace). */
-export function anonymniDiskuzeMeta(latestMessageAt: string | null): {
-  latestMessageAt: string | null;
-  lastReadAt: null;
-  unread: false;
-} {
-  return { latestMessageAt, lastReadAt: null, unread: false };
-}

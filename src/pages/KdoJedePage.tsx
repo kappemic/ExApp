@@ -5,6 +5,8 @@ import HlavickaZpet, { ZpetPocitac } from "../components/HlavickaZpet";
 import AvatarKruh from "../components/AvatarKruh";
 import Ikona from "../components/Ikona";
 import PrihlaseniVypravaSheet from "../components/vypravy/PrihlaseniVypravaSheet";
+import { MojePoradi, SeznamNahradniku } from "../components/vypravy/Nahradnici";
+import VzkazUcastnika from "../components/vypravy/VzkazUcastnika";
 import StrankaKostra from "../components/StrankaKostra";
 import { useAuth } from "../hooks/useAuth";
 import { useZpet } from "../hooks/useZpet";
@@ -12,7 +14,9 @@ import {
   jeBezOmezeni,
   volnaMista,
 } from "../lib/expedition-utils";
-import { nactiUcastniky, prihlasNaVypravu, type ApiUcastnik } from "../lib/expeditions-ucast";
+import { nactiUcastniky, pridejSeMeziNahradniky, prihlasNaVypravu, type ApiUcastnik } from "../lib/expeditions-ucast";
+import { moznostUcasti, POPISEK_UCASTI, poradiNahradnika } from "../lib/nahradnici";
+import type { ApiNahradnik } from "../shared/api-types";
 import { getExpeditionsSync } from "../lib/expeditions-api";
 import type { Expedition } from "../lib/mock-expeditions";
 
@@ -32,6 +36,7 @@ export default function KdoJedePage(): JSX.Element {
   const zpet = useZpet(`/vypravy/${idVypravy}`);
   const [expedice, setExpedice] = useState<Expedition | null>(null);
   const [ucastnici, setUcastnici] = useState<ApiUcastnik[]>([]);
+  const [nahradnici, setNahradnici] = useState<ApiNahradnik[] | null>(null);
   const [stav, setStav] = useState<"nacitani" | "hotovo" | "chyba">("nacitani");
   const [chyba, setChyba] = useState<string | null>(null);
   const [dotaz, setDotaz] = useState("");
@@ -54,6 +59,7 @@ export default function KdoJedePage(): JSX.Element {
         return;
       }
       setUcastnici(vysledek.data.ucastnici);
+      setNahradnici(vysledek.data.nahradnici);
       setExpedice((pred) => ({
         ...(pred ?? {
           id: vysledek.data.expedice.id,
@@ -95,22 +101,28 @@ export default function KdoJedePage(): JSX.Element {
 
   const jsemPrihlasen =
     user !== null && ucastnici.some((u) => u.userId === user.id);
+  const moznost = moznostUcasti(!bezOmezeni && volna === 0, nahradnici, user?.id ?? null);
 
-  const potvrdPrihlaseni = useCallback((): void => {
+  const potvrdPrihlaseni = useCallback((vzkaz: string): void => {
     if (expedice === null) return;
     setAkceBezi(true);
     setAkceChyba(null);
     void (async (): Promise<void> => {
-      const vysledek = await prihlasNaVypravu(expedice.id);
+      const vysledek =
+        moznost === "nahradnik"
+          ? await pridejSeMeziNahradniky(expedice.id)
+          : await prihlasNaVypravu(expedice.id, vzkaz);
       setAkceBezi(false);
       if (!vysledek.ok) {
         setAkceChyba(vysledek.chyba);
-        return;
+        if (vysledek.kod !== "KAPACITA_PLNA") return;
+      } else {
+        setSheet(false);
       }
-      setSheet(false);
       const cerstve = await nactiUcastniky(expedice.id);
       if (cerstve.ok) {
         setUcastnici(cerstve.data.ucastnici);
+        setNahradnici(cerstve.data.nahradnici);
         setExpedice((e) =>
           e !== null
             ? { ...e, kapacita: cerstve.data.expedice.kapacita }
@@ -118,7 +130,7 @@ export default function KdoJedePage(): JSX.Element {
         );
       }
     })();
-  }, [expedice]);
+  }, [expedice, moznost]);
 
   if (idVypravy.length === 0) {
     return <NavigateToList />;
@@ -142,7 +154,7 @@ export default function KdoJedePage(): JSX.Element {
   const souhrnPocitac = bezOmezeni
     ? `${prihlaseno} přihlášených`
     : `${prihlaseno} z ${celkem} · ${Math.max(0, volna)} ${volna === 1 ? "volné" : volna >= 2 && volna <= 4 ? "volná" : "volných"}`;
-  const muzePrihlasit = user !== null && expedice !== null && !jsemPrihlasen && (bezOmezeni || volna > 0);
+  const muzePrihlasit = user !== null && expedice !== null && !jsemPrihlasen && (moznost === "prihlasit" || moznost === "nahradnik");
 
   const pole = (): JSX.Element => (
     <div className="relative min-w-0">
@@ -194,7 +206,7 @@ export default function KdoJedePage(): JSX.Element {
               className={TLACITKO_PRIMARNI}
             >
               <Ikona nazev="user-plus" className="size-4" />
-              Přihlásit se
+              {POPISEK_UCASTI[moznost]}
             </button>
           ) : null}
         </div>
@@ -246,7 +258,7 @@ export default function KdoJedePage(): JSX.Element {
                   const org = jeOrganizator(clovek);
                   const datum = clovek.createdAt.slice(0, 10);
                   return (
-                    <li key={clovek.id} className="flex items-center gap-3 px-3.5 py-3 min-[90rem]:h-16 min-[90rem]:gap-4 min-[90rem]:px-5 min-[90rem]:py-0">
+                    <li key={clovek.id} className="flex items-center gap-3 px-3.5 py-3 min-[90rem]:min-h-16 min-[90rem]:gap-4 min-[90rem]:px-5 min-[90rem]:py-2.5">
                       <span className="flex min-w-0 flex-1 items-center gap-3 min-[90rem]:gap-[11px]">
                         <span className="min-[90rem]:hidden">
                           <AvatarKruh jmeno={clovek.jmeno} url={clovek.avatarUrl} ton="barevny" velikost={40} />
@@ -261,6 +273,7 @@ export default function KdoJedePage(): JSX.Element {
                           <span className="text-xs text-ink-3 min-[90rem]:hidden">
                             přihlášen {Number(datum.slice(8, 10))}. {Number(datum.slice(5, 7))}.
                           </span>
+                          <VzkazUcastnika text={clovek.vzkaz} />
                         </span>
                       </span>
                       <span className="flex shrink-0 min-[90rem]:w-[140px]">
@@ -306,6 +319,16 @@ export default function KdoJedePage(): JSX.Element {
         </div>
       )}
 
+      {stav === "hotovo" && nahradnici !== null && nahradnici.length > 0 ? (
+        <div className="mt-4">
+          <SeznamNahradniku nahradnici={nahradnici} mojeId={user?.id ?? null} />
+        </div>
+      ) : null}
+
+      {!jsemPrihlasen && moznost === "ceka" ? (
+        <MojePoradi poradi={poradiNahradnika(nahradnici, user?.id ?? null)} className="mt-4" />
+      ) : null}
+
       {muzePrihlasit ? (
         <div className="mt-4 min-[90rem]:hidden">
           <button
@@ -313,7 +336,7 @@ export default function KdoJedePage(): JSX.Element {
             onClick={() => setSheet(true)}
             className={`${TLACITKO_PRIMARNI} w-full`}
           >
-            Přihlásit se
+            {POPISEK_UCASTI[moznost]}
           </button>
         </div>
       ) : null}
@@ -324,6 +347,7 @@ export default function KdoJedePage(): JSX.Element {
           expedice={expedice}
           odesilaSe={akceBezi}
           chyba={akceChyba}
+          poradiNahradnika={moznost === "nahradnik" ? (nahradnici?.length ?? 0) + 1 : null}
           onZavrit={() => {
             setSheet(false);
             setAkceChyba(null);

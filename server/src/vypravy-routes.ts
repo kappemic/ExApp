@@ -26,7 +26,9 @@ import type {
   ExpediceDetailResponse,
   ExpediceListResponse,
   OdebratUcastnikaResponse,
+  OdejitZNahradnikuResponse,
   OdhlasitResponse,
+  PridatSeMeziNahradnikyResponse,
   PrihlasitNaVypravuResponse,
   PridatUcastnikaPoUzavreniResponse,
   SmazatExpediciResponse,
@@ -69,11 +71,20 @@ import { nactiDiscordNastaveni, oznamNaDiscord } from "./discord-nastaveni";
 import {
   idPrihlasenych,
   oznamNovouVypravu,
+  oznamPosunNahradniku,
   oznamPrihlaseniOrganizatorovi,
   oznamZmenuVypravy,
   oznamZruseniVypravy,
 } from "./push";
 import { jmenoProDiscord } from "./discord-routes";
+import {
+  idNahradniku,
+  nactiNahradniky,
+  obsadMisto,
+  ulozUpravuVypravy,
+  uvolniMisto,
+  vyradNahradnika,
+} from "./nahradnici";
 import { dnesniDatumYmd } from "./vyprava-termin";
 import {
   getDb,
@@ -82,10 +93,12 @@ import {
 import {
   validujPridaniUcastnikaPoUzavreni,
   validujUpravuExpedice,
+  validujPrihlasku,
   validujOznameni,
   validujUzavreni,
   validujVytvoreniExpedice,
 } from "./validace";
+import { doplnVzkazy } from "./vzkazy";
 import {
   smiPoslatOznameni,
 } from "./oznameni-limit";
@@ -121,9 +134,7 @@ import {
   dochazkaKryjePrihlasky,
   nactiMapuNahledu,
   nactiPoctyUcastniku,
-  prihlasPokudJeMisto,
   sNahledFotkaId,
-  spocitejUcastniky,
   synchronizujPocet,
   toApiExpedice,
   toApiUcastnik,
@@ -199,7 +210,7 @@ function posliPrazdnySeznamVyprav(
 
 export function registrujVypravy(app: Express): void {
   /* ------------------------------------------------------------------ */
-  /* GET /api/expeditions — veřejné čtení z Neon DB (Krok 3 + Krok 2      */
+  /* GET /api/expeditions — čtení z DB jen pro přihlášené (Krok 3 + Krok 2 */
   /* query dle kontraktu: ?stav=proběhlá = historie, ?page&pageSize).      */
   /* Autoritativní zdroj: tabulka `expeditions`, řazeno datem.             */
   /* Bez query = vše bez `pagination`; s page/pageSize = stránka +         */
@@ -208,7 +219,7 @@ export function registrujVypravy(app: Express): void {
   /* ------------------------------------------------------------------ */
 
   app.get("/api/expeditions", (req: Request, res: Response) => {
-    void (async (): Promise<void> => {
+    void vyzadujPrihlaseni(req, res, () => void (async (): Promise<void> => {
       try {
         const dotaz = req.query as {
           stav?: unknown;
@@ -354,14 +365,14 @@ export function registrujVypravy(app: Express): void {
           posliChybu(res, "VNITRNI_CHYBA", "Něco se pokazilo. Zkus to prosím později.");
         }
       }
-    })();
+    })());
   });
 
   /* ------------------------------------------------------------------ */
   /* Krok 3b — Expedice CRUD + účast + uzavření (kontrakt api-types §8).   */
   /* Matice: POST/PATCH/DELETE detailu + PATCH /uzavrit + správa účastníků */
   /* po uzavření = dual-guard (admin nebo aktivní člen);                   */
-  /* GET detail = PUBLIC; účast (seznam / prihlasit / odhlasit) = USER.    */
+  /* GET detail i účast (seznam / prihlasit / odhlasit) = USER.            */
   /* Kapacita je vždy `kapacita_celkem` vs COUNT řádků v `participants`.   */
   /* Uzavření nastaví `stav: "proběhlá"` + zapíše docházku. Chyby vždy     */
   /* jen ApiErrorResponse (posliChybu). Pozor na závod dvou přihlášek —     */
@@ -622,9 +633,9 @@ export function registrujVypravy(app: Express): void {
     });
   });
 
-  /* GET /api/expeditions/:id — PUBLIC detail pro modal. */
+  /* GET /api/expeditions/:id — USER detail pro modal. */
   app.get("/api/expeditions/:id", (req: Request, res: Response) => {
-    void (async (): Promise<void> => {
+    void vyzadujPrihlaseni(req, res, () => void (async (): Promise<void> => {
       const id = ctiIdVypravy(req);
       if (id.length === 0) {
         posliChybu(res, "NENALEZENO", "Výprava nenalezena.");
@@ -647,7 +658,7 @@ export function registrujVypravy(app: Express): void {
       } catch {
         vnitrniChyba(res);
       }
-    })();
+    })());
   });
 
   /* PATCH /api/expeditions/:id — dual-guard, parciální. `stav` tudy nejde. */
@@ -677,20 +688,6 @@ export function registrujVypravy(app: Express): void {
             posliChybu(res, "NENALEZENO", "Výprava nenalezena.");
             return;
           }
-          let pocetPriKapacite: number | null = null;
-          if (vstup.kapacitaCelkem !== undefined) {
-            const pocet = await spocitejUcastniky(db, id);
-            pocetPriKapacite = pocet;
-            // Nula ruší omezení — pod počet přihlášených jít smí.
-            if (vstup.kapacitaCelkem !== 0 && vstup.kapacitaCelkem < pocet) {
-              posliChybu(res, "VALIDATION_ERROR", "Zkontroluj zvýrazněná pole.", {
-                kapacitaCelkem: [
-                  "Kapacita nemůže být menší než počet přihlášených.",
-                ],
-              });
-              return;
-            }
-          }
           const zmeny: {
             nazev?: string;
             datum?: string;
@@ -699,7 +696,6 @@ export function registrujVypravy(app: Express): void {
             popis?: string;
             trasaOdkaz?: string;
             kapacitaCelkem?: number;
-            stav?: "volno" | "skoro plno";
           } = {};
           if (vstup.nazev !== undefined) zmeny.nazev = vstup.nazev;
           if (vstup.datum !== undefined) zmeny.datum = vstup.datum;
@@ -709,12 +705,6 @@ export function registrujVypravy(app: Express): void {
           if (vstup.trasaOdkaz !== undefined) zmeny.trasaOdkaz = vstup.trasaOdkaz;
           if (vstup.kapacitaCelkem !== undefined) {
             zmeny.kapacitaCelkem = vstup.kapacitaCelkem;
-            if (stavajici.stav !== "proběhlá" && pocetPriKapacite !== null) {
-              zmeny.stav = stavPodleObsazenosti(
-                vstup.kapacitaCelkem,
-                pocetPriKapacite,
-              );
-            }
           }
 
           // Rozsah od–do proti existujícímu řádku (validace zná jen patch).
@@ -738,21 +728,18 @@ export function registrujVypravy(app: Express): void {
             return;
           }
 
-          let radek = stavajici;
-          if (Object.keys(zmeny).length > 0) {
-            const aktualizovane = await db
-              .update(expeditions)
-              .set(zmeny)
-              .where(eq(expeditions.id, id))
-              .returning();
-            const novy = aktualizovane[0];
-            if (novy === undefined) {
-              posliChybu(res, "NENALEZENO", "Výprava nenalezena.");
-              return;
-            }
-            radek = novy;
+          const ulozeno = await ulozUpravuVypravy(db, id, zmeny);
+          if (ulozeno === "malaKapacita") {
+            posliChybu(res, "VALIDATION_ERROR", "Zkontroluj zvýrazněná pole.", {
+              kapacitaCelkem: ["Kapacita nemůže být menší než počet přihlášených."],
+            });
+            return;
           }
-          const pocet = await spocitejUcastniky(db, id);
+          if (ulozeno === null) {
+            posliChybu(res, "NENALEZENO", "Výprava nenalezena.");
+            return;
+          }
+          const { radek, pocet, posunuti } = ulozeno;
           const api = apiExpediceSPoctem(radek, pocet);
           if (api === null) {
             vnitrniChyba(res);
@@ -760,6 +747,7 @@ export function registrujVypravy(app: Express): void {
           }
           const telo: UpravitExpediciResponse = { expedice: api };
           res.json(telo);
+          void oznamPosunNahradniku([{ expeditionId: id, userIds: posunuti }]);
           // Změna názvu, termínu nebo srazu jde na Discord až po odpovědi.
           const zmenyProDiscord = rozdilVypravyProDiscord(
             vypravaProPorovnani(stavajici),
@@ -813,6 +801,7 @@ export function registrujVypravy(app: Express): void {
           const db = getDb();
           // Účastníci zmizí kaskádou s výpravou, push je potřebuje předem.
           const prihlaseni = await idPrihlasenych(id).catch(() => []);
+          const cekajici = await idNahradniku(db, id).catch(() => []);
           const smazano = await smazVypravu(db, id);
           if (smazano === null) {
             posliChybu(res, "NENALEZENO", "Výprava nenalezena.");
@@ -830,7 +819,7 @@ export function registrujVypravy(app: Express): void {
               nazev: zrusena.nazev,
               datum: zrusena.datum,
               datumDo: zrusena.datumDo,
-              prijemci: prihlaseni,
+              prijemci: [...prihlaseni, ...cekajici],
               autorId: (req as AutentizovanyRequest).uzivatel.id,
             });
           }
@@ -858,9 +847,16 @@ export function registrujVypravy(app: Express): void {
               posliChybu(res, "NENALEZENO", "Výprava nenalezena.");
               return;
             }
+            const nahradnici = await nactiNahradniky(db, detail.expedice);
             const telo: UcastniciListResponse = {
-              ucastnici: detail.ucastnici,
+              ucastnici: await doplnVzkazy(
+                db,
+                detail.ucastnici,
+                detail.expedice.organizatorId,
+                (req as AutentizovanyRequest).uzivatel.id,
+              ),
               expedice: detail.expedice,
+              ...(nahradnici === null ? {} : { nahradnici }),
             };
             res.json(telo);
           } catch {
@@ -881,6 +877,12 @@ export function registrujVypravy(app: Express): void {
             posliChybu(res, "NENALEZENO", "Výprava nenalezena.");
             return;
           }
+          const overeni = validujPrihlasku(req.body);
+          if (!overeni.uspech || overeni.data === null) {
+            posliChybu(res, "VALIDATION_ERROR", overeni.chybyPoli["vzkaz"]?.[0] ?? "Zkontroluj zvýrazněná pole.", overeni.chybyPoli);
+            return;
+          }
+          const { vzkaz } = overeni.data;
           try {
             const db = getDb();
             const uzivatel = (req as AutentizovanyRequest).uzivatel;
@@ -926,7 +928,7 @@ export function registrujVypravy(app: Express): void {
               );
               return;
             }
-            const prihlaseni = await prihlasPokudJeMisto(db, id, uzivatel.id);
+            const prihlaseni = await obsadMisto(db, id, uzivatel.id, false, vzkaz);
             if (prihlaseni.stav === "kolize") {
               posliChybu(
                 res,
@@ -935,7 +937,7 @@ export function registrujVypravy(app: Express): void {
               );
               return;
             }
-            if (prihlaseni.stav === "plno") {
+            if (prihlaseni.stav !== "prihlasen") {
               posliChybu(res, "KAPACITA_PLNA", "Výprava je už plná.");
               return;
             }
@@ -943,7 +945,7 @@ export function registrujVypravy(app: Express): void {
             const vlozenyId: string = prihlaseni.id;
             const vlozenyCas: Date = prihlaseni.createdAt;
 
-            const novyPocet = await synchronizujPocet(db, id);
+            const novyPocet = prihlaseni.pocet;
             const api = apiExpediceSPoctem(
               { ...radek, kapacitaPrihlaseno: novyPocet },
               novyPocet,
@@ -987,6 +989,7 @@ export function registrujVypravy(app: Express): void {
               ucastnikId: uzivatel.id,
               jmeno: celeJmeno,
               pocet: novyPocet,
+              vzkaz,
             });
           } catch {
             vnitrniChyba(res);
@@ -1034,23 +1037,8 @@ export function registrujVypravy(app: Express): void {
               );
               return;
             }
-            const moje = await db
-              .select({ id: participants.id })
-              .from(participants)
-              .where(
-                and(
-                  eq(participants.expeditionId, id),
-                  eq(participants.userId, uzivatel.id),
-                ),
-              )
-              .limit(1);
-            const vlastni = moje[0];
-            if (vlastni !== undefined) {
-              await db
-                .delete(participants)
-                .where(eq(participants.id, vlastni.id));
-            }
-            const novyPocet = await synchronizujPocet(db, id);
+            const uvolneno = await uvolniMisto(db, id, { userId: uzivatel.id });
+            const novyPocet = uvolneno?.pocet ?? (await synchronizujPocet(db, id));
             const api = apiExpediceSPoctem(
               { ...radek, kapacitaPrihlaseno: novyPocet },
               novyPocet,
@@ -1061,8 +1049,9 @@ export function registrujVypravy(app: Express): void {
             }
             const telo: OdhlasitResponse = { ok: true, expedice: api };
             res.json(telo);
-            if (vlastni !== undefined) {
+            if (uvolneno !== null) {
               void oznamOdhlaseni(radek, uzivatel.id, novyPocet);
+              void oznamPosunNahradniku([{ expeditionId: id, userIds: uvolneno.posunuti }]);
             }
           } catch {
             vnitrniChyba(res);
@@ -1070,6 +1059,66 @@ export function registrujVypravy(app: Express): void {
         })();
       });
     })();
+  });
+
+  /* POST /api/expeditions/:id/nahradnici — zařazení sebe do pořadníku (USER).  */
+  /* Když se mezitím uvolnilo místo, člověk ho rovnou dostane.                  */
+  app.post("/api/expeditions/:id/nahradnici", (req: Request, res: Response) => {
+    void vyzadujPrihlaseni(req, res, () => {
+      void (async (): Promise<void> => {
+        const id = ctiIdVypravy(req);
+        const uzivatel = (req as AutentizovanyRequest).uzivatel;
+        try {
+          const db = getDb();
+          const [radek] = await db.select().from(expeditions).where(eq(expeditions.id, id)).limit(1);
+          if (radek === undefined) {
+            posliChybu(res, "NENALEZENO", "Výprava nenalezena.");
+            return;
+          }
+          if (lzeDoplnitArchiv(radek)) {
+            posliChybu(res, "VYPRAVA_UZAVRENA", "Termín už skončil. Přihlásit se nejde.");
+            return;
+          }
+          const vysledek = await obsadMisto(db, id, uzivatel.id, true);
+          if (vysledek.stav === "kolize") {
+            posliChybu(res, "UZ_PRIHLASEN", "Na tuhle výpravu už jsi přihlášený.");
+            return;
+          }
+          if (vysledek.stav === "plno") {
+            posliChybu(res, "KAPACITA_PLNA", "Výprava je už plná.");
+            return;
+          }
+          const telo: PridatSeMeziNahradnikyResponse = { stav: vysledek.stav };
+          res.status(201).json(telo);
+          if (vysledek.stav === "prihlasen") {
+            void oznamPrihlaseniOrganizatorovi({
+              akce: "prihlaseni",
+              vyprava: radek,
+              ucastnikId: uzivatel.id,
+              jmeno: await jmenoProDiscord(db, uzivatel.id),
+              pocet: vysledek.pocet,
+            });
+          }
+        } catch {
+          if (!res.headersSent) vnitrniChyba(res);
+        }
+      })();
+    });
+  });
+
+  /* DELETE /api/expeditions/:id/nahradnici — odchod z pořadníku (USER). Idempotentní. */
+  app.delete("/api/expeditions/:id/nahradnici", (req: Request, res: Response) => {
+    void vyzadujPrihlaseni(req, res, () => {
+      void (async (): Promise<void> => {
+        try {
+          await vyradNahradnika(getDb(), ctiIdVypravy(req), (req as AutentizovanyRequest).uzivatel.id);
+          const telo: OdejitZNahradnikuResponse = { ok: true };
+          res.json(telo);
+        } catch {
+          vnitrniChyba(res);
+        }
+      })();
+    });
   });
 
   /* PATCH /api/expeditions/:id/uzavrit — dual-guard (+ docházka).        */
@@ -1261,6 +1310,7 @@ export function registrujVypravy(app: Express): void {
             throw chyba;
           }
 
+          if (vstup.userId !== null) await vyradNahradnika(db, id, vstup.userId);
           await synchronizujPocet(db, id);
           const detail = await nactiExpediciSDetailem(db, id);
           if (detail === null || vlozenyId === null) {
@@ -1314,20 +1364,12 @@ export function registrujVypravy(app: Express): void {
               return;
             }
             // Stav se záměrně nekontroluje — jde to i po proběhlá.
-            const smazane = await db
-              .delete(participants)
-              .where(
-                and(
-                  eq(participants.id, ucastnikId),
-                  eq(participants.expeditionId, id),
-                ),
-              )
-              .returning({ id: participants.id });
-            if (smazane.length === 0) {
+            const uvolneno = await uvolniMisto(db, id, { ucastnikId });
+            if (uvolneno === null) {
               posliChybu(res, "NENALEZENO", "Účastník nenalezen.");
               return;
             }
-            await synchronizujPocet(db, id);
+            void oznamPosunNahradniku([{ expeditionId: id, userIds: uvolneno.posunuti }]);
             const detail = await nactiExpediciSDetailem(db, id);
             if (detail === null) {
               vnitrniChyba(res);

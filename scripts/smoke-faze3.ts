@@ -231,15 +231,15 @@ async function main(): Promise<void> {
     if (noveId === null) throw new Error("tvorba nevrátila id schůzky");
     idSchuzky = noveId;
 
-    // 2) Detail a seznam (PUBLIC → 200).
-    const detail = await volej("GET", `/api/meetings/${idSchuzky}`, null);
+    // 2) Detail a seznam (přihlášený → 200).
+    const detail = await volej("GET", `/api/meetings/${idSchuzky}`, cookieAdmin);
     zkontroluj("detail schůzky", detail, 200);
     if (idZSchuzky(detail.telo) === idSchuzky) {
       ok("detail vrací správné id");
     } else {
       selhalo("detail vrací správné id", "id schůzky v GET detail", detail);
     }
-    const seznam = await volej("GET", "/api/meetings", null);
+    const seznam = await volej("GET", "/api/meetings", cookieAdmin);
     zkontroluj("seznam schůzek", seznam, 200);
     if (seznamObsahujeSchuzku(seznam.telo, idSchuzky)) {
       ok("schůzka je v seznamu");
@@ -327,7 +327,7 @@ async function main(): Promise<void> {
     // 7) Negativní: detail neexistující schůzky → 404.
     zkontroluj(
       "detail neexistující schůzky",
-      await volej("GET", `/api/meetings/${NEEXISTUJICI_ID}`, null),
+      await volej("GET", `/api/meetings/${NEEXISTUJICI_ID}`, cookieAdmin),
       404,
       "NENALEZENO",
     );
@@ -341,7 +341,7 @@ async function main(): Promise<void> {
     idSchuzky = "";
     zkontroluj(
       "smazaná schůzka už neexistuje",
-      await volej("GET", `/api/meetings/${noveId}`, null),
+      await volej("GET", `/api/meetings/${noveId}`, cookieAdmin),
       404,
       "NENALEZENO",
     );

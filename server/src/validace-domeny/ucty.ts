@@ -128,6 +128,40 @@ export function validujPrihlaseni(telo: unknown): VysledekValidace<CistePrihlase
   return { uspech: true, data: { email, heslo, zustat }, chybyPoli: {} };
 }
 
+export interface CistaObnovaHesla {
+  email: string;
+  kod: string;
+  heslo: string;
+}
+
+/** Validace POST /api/obnova-hesla: e-mail, jednorázový kód a nové heslo. */
+export function validujObnovuHesla(telo: unknown): VysledekValidace<CistaObnovaHesla> {
+  const chyby: ChybyPoli = {};
+  if (!jeRecord(telo)) {
+    return {
+      uspech: false,
+      data: null,
+      chybyPoli: { telo: ["Požadavek musí být JSON objekt."] },
+    };
+  }
+  const email = overEmail(chyby, ctiString(telo, "email"));
+  const kod = overTvarKodu(chyby, ctiString(telo, "kod"));
+  const heslo = overHeslo(chyby, ctiString(telo, "heslo"));
+  if (email === null || kod === null || heslo === null || Object.keys(chyby).length > 0) {
+    return { uspech: false, data: null, chybyPoli: chyby };
+  }
+  return { uspech: true, data: { email, kod, heslo }, chybyPoli: {} };
+}
+
+/** Validace DELETE /api/me: heslo se tu jen čte, porovná ho hash na serveru. */
+export function validujSmazaniUctu(telo: unknown): VysledekValidace<{ heslo: string }> {
+  const heslo = jeRecord(telo) ? telo["heslo"] : undefined;
+  if (typeof heslo !== "string" || heslo.length === 0) {
+    return { uspech: false, data: null, chybyPoli: { heslo: [VALIDACNI_ZPRAVY.hesloPovinne] } };
+  }
+  return { uspech: true, data: { heslo }, chybyPoli: {} };
+}
+
 export function validujOvereniKodu(
   telo: unknown,
 ): VysledekValidace<{ kod: string }> {

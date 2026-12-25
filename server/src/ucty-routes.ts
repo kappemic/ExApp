@@ -17,6 +17,7 @@ import type {
   OvereniKoduResponse,
   PrihlaseniResponse,
   RegistraceResponse,
+  SmazatVlastniUcetResponse,
   UpravitProfilResponse,
   VytvoritKodResponse,
   ZiveKodyResponse,
@@ -71,12 +72,16 @@ import {
   validujPrihlaseni,
   validujProfilUpdate,
   validujRegistraci,
+  validujSmazaniUctu,
 } from "./validace";
 import {
   smiPokusOUcet,
   type AkceUctu,
 } from "./prihlaseni-limit";
 import { smiUpravitProfil } from "./profil-limit";
+import { oznamPosunNahradniku } from "./push";
+import { smazAvatarUctu } from "./r2-uklid";
+import { smazVlastniUcet } from "./smazani-uctu";
 import {
   mapujRoliNaProfil,
   roleKoduNeboClen,
@@ -580,6 +585,62 @@ export function registrujUcty(app: Express): void {
         })();
       });
     })();
+  });
+
+  /* ------------------------------------------------------------------ */
+  /* DELETE /api/me — smazání vlastního účtu. Cíl je vždy session, heslo  */
+  /* je povinné a pokusy sdílí limit s PATCH /api/me. Poslední hlavní      */
+  /* admin → 403. Zprávy a fotky zůstanou bez jména (`smazani-uctu.ts`).   */
+  /* ------------------------------------------------------------------ */
+
+  app.delete("/api/me", (req: Request, res: Response) => {
+    void vyzadujPrihlaseni(req, res, () => {
+      void (async (): Promise<void> => {
+        const { id } = (req as AutentizovanyRequest).uzivatel;
+        if (!smiUpravitProfil(id)) {
+          posliChybu(res, "MOC_POZADAVKU", "Pokusů je moc. Počkej chvíli a zkus to znovu.");
+          return;
+        }
+        const overeni = validujSmazaniUctu(req.body as unknown);
+        if (!overeni.uspech || overeni.data === null) {
+          posliChybu(res, "VALIDATION_ERROR", "Zkontroluj zvýrazněná pole.", overeni.chybyPoli);
+          return;
+        }
+        try {
+          const db = getDb();
+          const [ucet] = await db
+            .select({ passwordHash: users.passwordHash, avatarUrl: users.avatarUrl })
+            .from(users)
+            .where(sql`${users.id} = ${id}::uuid`)
+            .limit(1);
+          if (ucet === undefined) {
+            posliChybu(res, "NEPRIHLASEN", "Účet už neexistuje. Přihlas se znovu.");
+            return;
+          }
+          if (!(await overHeslo(overeni.data.heslo, ucet.passwordHash))) {
+            posliChybu(res, "VALIDATION_ERROR", "Zkontroluj zvýrazněná pole.", { heslo: ["Heslo nesedí."] });
+            return;
+          }
+          const vysledek = await smazVlastniUcet(db, id);
+          if (vysledek.stav === "posledniSuperadmin") {
+            posliChybu(
+              res,
+              "ZAKAZANO",
+              "Bez hlavního admina klub zůstat nemůže. Nejdřív dej tahle práva někomu dalšímu.",
+            );
+            return;
+          }
+          smazSessionCookie(res);
+          const telo: SmazatVlastniUcetResponse = { ok: true };
+          res.json(telo);
+          if (vysledek.stav === "smazano") void oznamPosunNahradniku(vysledek.posuny);
+          // Až po odpovědi: účet je pryč, i kdyby úložiště fotek neodpovídalo.
+          await smazAvatarUctu(id, ucet.avatarUrl);
+        } catch {
+          vnitrniChyba(res);
+        }
+      })();
+    });
   });
 
   /* POST /api/me/avatar — vlastní fotka (přihlášený). multipart pole `soubor`, */

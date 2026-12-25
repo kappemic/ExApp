@@ -23,6 +23,7 @@ import type { UserListItem } from "../shared/api-types";
 import { jmenaPodleId } from "../shared/zminky";
 import { nactiCleny } from "../lib/admin-clenove";
 import { getExpeditions, getExpeditionsSync } from "../lib/expeditions-api";
+import { ztlumKonverzaci } from "../lib/volby-oznameni";
 import { getSkupiny, smazSkupinu, ulozSkupinu } from "../lib/diskuze-api";
 import {
   idZeKliceSkupiny,
@@ -255,6 +256,7 @@ export default function ChatPage(): JSX.Element {
     skryjKonverzaci,
     vratKonverzaci,
     nastavNahled,
+    nastavZtlumeni,
   } = useKonverzacePrehled();
   const [params, setParams] = useSearchParams();
   const [nazvyVyprav, setNazvyVyprav] = useState<Map<string, string>>(new Map());
@@ -306,7 +308,7 @@ export default function ChatPage(): JSX.Element {
         for (const v of cerstve.data) zapis(v.id, v.nazev, v.organizatorId);
       }
     } catch {
-      /* Offline — zůstanou snapshot/mocky. */
+      /* Offline — zůstanou názvy načtené dřív. */
     }
     setNazvyVyprav(mapa);
     setOrganizatoriVyprav(organizatori);
@@ -369,6 +371,14 @@ export default function ChatPage(): JSX.Element {
       unreadCount: 0,
     };
   }, [konverzace, vybranyKey, currentUserId, vybranyPartner]);
+
+  async function prepniZtlumeni(key: string, ztlumeno: boolean): Promise<string | null> {
+    nastavZtlumeni(key, ztlumeno);
+    const vysledek = await ztlumKonverzaci(key, ztlumeno);
+    if (vysledek.ok) return null;
+    nastavZtlumeni(key, !ztlumeno);
+    return vysledek.chyba;
+  }
 
   function zacitSClenem(clen: UserListItem): void {
     if (currentUserId === null) return;
@@ -631,6 +641,11 @@ export default function ChatPage(): JSX.Element {
                   void obnov();
                 }}
                 onNahled={(zprava) => nastavNahled(vybrana.key, zprava)}
+                onZtlumit={
+                  vybrana.channel !== "skupina" && konverzace.some((k) => k.key === vybrana.key)
+                    ? (ztlumeno) => prepniZtlumeni(vybrana.key, ztlumeno)
+                    : undefined
+                }
                 onUpravitSkupinu={
                   isAdmin && vybrana.channel === "skupina"
                     ? () => {

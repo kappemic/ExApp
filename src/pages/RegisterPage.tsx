@@ -5,9 +5,9 @@ import {
   AuthChyba,
   AuthHeslo,
   AuthKdeKodVzit,
+  AuthKod,
   AuthNadpis,
   AuthOdkaz,
-  AuthPole,
   AuthPrimarniTlacitko,
   AuthSpodek,
   AuthVstup,
@@ -15,7 +15,7 @@ import {
 import Ikona from "../components/Ikona";
 import { nazevRoleKodu, type RoleKodu } from "../config/roles";
 import { useAuth, type PoleRegistrace } from "../hooks/useAuth";
-import { VALIDACE, normalizujKod } from "../shared/api-types";
+import { VALIDACE } from "../shared/api-types";
 
 type ChybyPoli = Partial<Record<PoleRegistrace, string>>;
 
@@ -55,17 +55,6 @@ export default function RegisterPage(): JSX.Element {
     setOdesilaSe(false);
   }
 
-  async function vlozKod(): Promise<void> {
-    try {
-      const text = await navigator.clipboard.readText();
-      setKod(normalizujKod(text).slice(0, VALIDACE.kodDelka));
-      setChyby({});
-      setFormChyba(null);
-    } catch {
-      setFormChyba("Kód se nepodařilo vložit. Zadej ho ručně.");
-    }
-  }
-
   function zmenitKod(): void {
     setKrok(1);
     setFormChyba(null);
@@ -92,8 +81,6 @@ export default function RegisterPage(): JSX.Element {
     setOdesilaSe(false);
   }
 
-  const chybaKodu = chyby.kod;
-
   return (
     <AuthRozlozeni>
       <AuthNadpis krok={`Krok ${krok} z 2`}>{krok === 1 ? "Zadej pozvánkový kód" : "Vytvoř si účet"}</AuthNadpis>
@@ -109,39 +96,21 @@ export default function RegisterPage(): JSX.Element {
         <form onSubmit={onOverit} noValidate className="flex flex-1 flex-col gap-5 lg:flex-none lg:gap-[22px]">
           {formChyba !== null ? <AuthChyba>{formChyba}</AuthChyba> : null}
 
-          <AuthPole id="registrace-kod" label="Pozvánkový kód" chyba={chybaKodu}>
-            <div
-              className={`flex h-14 items-center gap-2 rounded-xl border bg-povrch pl-3.5 pr-3 transition-colors motion-reduce:transition-none focus-within:ring-2 focus-within:ring-smrk/25 lg:gap-2.5 lg:pl-4 ${
-                chybaKodu !== undefined ? "border-akcent" : "border-pole focus-within:border-smrk"
-              }`}
-            >
-              <input
-                id="registrace-kod"
-                name="kod"
-                type="text"
-                autoComplete="one-time-code"
-                autoCapitalize="characters"
-                spellCheck={false}
-                value={kod}
-                onChange={(e) => setKod(normalizujKod(e.target.value))}
-                aria-invalid={chybaKodu !== undefined}
-                aria-describedby={chybaKodu !== undefined ? "registrace-kod-chyba" : undefined}
-                placeholder="••••••••"
-                maxLength={VALIDACE.kodDelka}
-                className="h-full min-w-0 flex-1 bg-transparent font-display text-xl font-semibold uppercase tracking-[1.4px] text-inkoust placeholder:text-ink-4 focus:outline-none lg:text-[22px] lg:tracking-[1.6px]"
-              />
-              <button
-                type="button"
-                onClick={() => void vlozKod()}
-                className="nahled-press relative inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg bg-mlha px-2.5 text-xs font-semibold text-smrk before:absolute before:-inset-1 hover:bg-linka focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-smrk lg:h-8"
-              >
-                <Ikona nazev="clipboard" className="size-3.5" />
-                Vložit
-              </button>
-            </div>
-          </AuthPole>
+          <AuthKod
+            id="registrace-kod"
+            label="Pozvánkový kód"
+            chyba={chyby.kod}
+            hodnota={kod}
+            onZmena={(novy) => {
+              setKod(novy);
+              setChyby({});
+            }}
+            onChybaVlozeni={setFormChyba}
+          />
 
-          <AuthKdeKodVzit />
+          <AuthKdeKodVzit>
+            Vedoucí ho vytvoří v menu Více → Pozvánkové kódy a pošle ti ho. Má 8 znaků a platí jen chvíli.
+          </AuthKdeKodVzit>
 
           <AuthSpodek>
             <AuthPrimarniTlacitko type="submit" disabled={odesilaSe}>

@@ -42,6 +42,8 @@ export interface KonverzacePrehledHodnota {
   vratKonverzaci: (key: string) => void;
   /** Rewrite the list preview before the next poll. */
   nastavNahled: (key: string, zprava: ApiKonverzace["lastMessage"]) => void;
+  /** Ztlumení hned v seznamu, uložení na server řeší volající. */
+  nastavZtlumeni: (key: string, ztlumeno: boolean) => void;
 }
 
 const Kontext = createContext<KonverzacePrehledHodnota | null>(null);
@@ -270,6 +272,14 @@ export function KonverzacePrehledProvider({
     [],
   );
 
+  const nastavZtlumeni = useCallback((key: string, ztlumeno: boolean): void => {
+    // Odpověď, která už je na cestě, nese starý stav.
+    generaceRef.current += 1;
+    setKonverzace((predchozi) =>
+      predchozi.map((polozka) => (polozka.key === key ? { ...polozka, ztlumeno } : polozka)),
+    );
+  }, []);
+
   useEffect(() => {
     if (!povoleno) return;
     let zruseno = false;
@@ -326,6 +336,7 @@ export function KonverzacePrehledProvider({
       skryjKonverzaci,
       vratKonverzaci,
       nastavNahled,
+      nastavZtlumeni,
     }),
     [
       konverzace,
@@ -336,6 +347,7 @@ export function KonverzacePrehledProvider({
       skryjKonverzaci,
       vratKonverzaci,
       nastavNahled,
+      nastavZtlumeni,
     ],
   );
 

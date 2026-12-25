@@ -15,7 +15,7 @@ import type { SkolyTridyResponse } from "./uzivatele";
 /* `jednorazova` | `tydenni`, created_by, created_at). Kalendář           */
 /* sjednocuje `meetings` + `expeditions` až v read vrstvě                */
 /* (klient `src/lib/kalendar.ts`) — žádný FK na expeditions.             */
-/* Matice: GET seznam i detail = PUBLIC (kalendář čte každý);            */
+/* Matice: GET seznam i detail = USER (kalendář čte každý přihlášený);   */
 /* POST + PATCH + DELETE = dual-guard (ADMIN nebo aktivní člen —         */
 /* stejný `vyzadujSpravceVyprav` jako výpravy, ROLE_DOC §5). Fotky        */
 /* zůstávají jen ADMIN (precedent se nemění). Minulost data je            */
@@ -118,6 +118,12 @@ export function schuzkaOccurrencePath(
   return `/api/meetings/${id}/occurrence`;
 }
 
+/**
+ * `?tise=1` u obou DELETE: členům nepřijde zpráva o zrušení. Posílá ho klient,
+ * když je smazání jen krokem úpravy (popis pro jediný den řady).
+ */
+export const SCHUZKA_TISE_PARAM = "tise" as const;
+
 /** Volitelný dotaz pro `getSchuzky` (B5 — stránkování). */
 export interface SchuzkyListQuery {
   page?: number;
@@ -151,14 +157,14 @@ export interface MaticeRadekSchuzky {
 
 /**
  * Matice oprávnění schůzek (metoda + cesta → kdo smí).
- * GET = PUBLIC (kalendář čte každý); zápis = dual-guard
+ * GET = USER (kalendář čte každý přihlášený); zápis = dual-guard
  * (ADMIN nebo aktivní člen — server hlídá `vyzadujSpravceVyprav`).
  */
 export const MATICE_SCHUZKY: readonly MaticeRadekSchuzky[] = [
   {
     metoda: "GET",
     cesta: MEETINGS_PATH,
-    kdo: "PUBLIC",
+    kdo: "USER",
     uspech: "200 + SchuzkyListResponse (řazeno datem)",
   },
   {
@@ -170,7 +176,7 @@ export const MATICE_SCHUZKY: readonly MaticeRadekSchuzky[] = [
   {
     metoda: "GET",
     cesta: MEETING_DETAIL_VZOR,
-    kdo: "PUBLIC",
+    kdo: "USER",
     uspech: "200 + SchuzkaDetailResponse",
   },
   {

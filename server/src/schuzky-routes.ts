@@ -23,10 +23,12 @@ import type {
   VytvoritSchuzkuResponse,
 } from "../../src/shared/api-types";
 import {
+  SCHUZKA_TISE_PARAM,
   VALIDACNI_ZPRAVY,
   jeSkolyTridyOdpoved,
 } from "../../src/shared/api-types";
 import {
+  vyzadujPrihlaseni,
   vyzadujSpravceVyprav,
   type AutentizovanyRequest,
 } from "./auth";
@@ -40,8 +42,16 @@ import {
 } from "./db";
 import {
   jeRozvrhemVyskyt,
+  maSmyslHlasitSchuzku,
+  maSmyslHlasitVyskyt,
   smiSmazatVyskyt,
+  zmenySchuzky,
 } from "./schuzky";
+import {
+  oznamZmenuSchuzky,
+  oznamZruseniSchuzky,
+} from "./push";
+import { dnesniDatumYmd } from "./vyprava-termin";
 import {
   DATUM_REGEX,
   jeRealneDatum,
@@ -124,7 +134,7 @@ export function registrujSchuzky(app: Express): void {
 
   /* ------------------------------------------------------------------ */
   /* Fáze 3 — Schůzky CRUD (kontrakt api-types §14).                     */
-  /* GET seznam i detail = PUBLIC (kalendář čte každý);                  */
+  /* GET seznam i detail = USER (kalendář čte každý přihlášený);         */
   /* POST + PATCH + DELETE = dual-guard (ADMIN nebo aktivní člen —        */
   /* stejný `vyzadujSpravceVyprav` jako výpravy). Řazeno datem vzestupně. */
   /* Nevalidní DB řádek se přeskočí (fail-safe jako u výprav). Chyby      */
@@ -137,9 +147,14 @@ export function registrujSchuzky(app: Express): void {
     return typeof surova === "string" ? surova.trim() : "";
   }
 
-  /* GET /api/meetings — PUBLIC seznam pro kalendář. Volitelné ?page&pageSize (B5). */
+  /** `?tise=1`: smazání je jen krok úpravy, schůzka se koná dál. */
+  function jeTise(req: Request): boolean {
+    return req.query[SCHUZKA_TISE_PARAM] === "1";
+  }
+
+  /* GET /api/meetings — USER seznam pro kalendář. Volitelné ?page&pageSize (B5). */
   app.get("/api/meetings", (req: Request, res: Response) => {
-    void (async (): Promise<void> => {
+    void vyzadujPrihlaseni(req, res, () => void (async (): Promise<void> => {
       try {
         const dotaz = req.query as {
           page?: unknown;
@@ -213,12 +228,12 @@ export function registrujSchuzky(app: Express): void {
       } catch {
         vnitrniChyba(res);
       }
-    })();
+    })());
   });
 
-  /* GET /api/meetings/:id — PUBLIC detail pro unified modal. */
+  /* GET /api/meetings/:id — USER detail pro unified modal. */
   app.get("/api/meetings/:id", (req: Request, res: Response) => {
-    void (async (): Promise<void> => {
+    void vyzadujPrihlaseni(req, res, () => void (async (): Promise<void> => {
       const id = ctiIdSchuzky(req);
       if (id.length === 0) {
         posliChybu(res, "NENALEZENO", "Schůzka nenalezena.");
@@ -249,7 +264,7 @@ export function registrujSchuzky(app: Express): void {
       } catch {
         vnitrniChyba(res);
       }
-    })();
+    })());
   });
 
   /* POST /api/meetings — dual-guard (admin nebo aktivní člen). → 201. */
@@ -354,6 +369,11 @@ export function registrujSchuzky(app: Express): void {
           }
           const telo: UpravitSchuzkuResponse = { schuzka };
           res.json(telo);
+          void oznamZmenuSchuzky({
+            nazev: radek.nazev,
+            zmeny: zmenySchuzky(nalezene[0], radek, dnesniDatumYmd()),
+            autorId: (req as AutentizovanyRequest).uzivatel.id,
+          });
         } catch {
           vnitrniChyba(res);
         }
@@ -380,13 +400,20 @@ export function registrujSchuzky(app: Express): void {
           const smazane = await db
             .delete(meetings)
             .where(eq(meetings.id, id))
-            .returning({ id: meetings.id });
-          if (smazane.length === 0) {
+            .returning();
+          const smazana = smazane[0];
+          if (smazana === undefined) {
             posliChybu(res, "NENALEZENO", "Schůzka nenalezena.");
             return;
           }
           const telo: SmazatSchuzkuResponse = { ok: true };
           res.json(telo);
+          if (!jeTise(req) && maSmyslHlasitSchuzku(smazana, dnesniDatumYmd())) {
+            void oznamZruseniSchuzky({
+              schuzka: smazana,
+              autorId: (req as AutentizovanyRequest).uzivatel.id,
+            });
+          }
         } catch {
           vnitrniChyba(res);
         }
@@ -438,12 +465,25 @@ export function registrujSchuzky(app: Express): void {
           }
 
           // Jen "vyskyt" — vlož výjimku, řada zůstává.
-          await db
+          const vlozene = await db
             .insert(meetingExceptions)
             .values({ seriesId: id, occurrenceDate: datum, createdBy: (req as AutentizovanyRequest).uzivatel.id })
-            .onConflictDoNothing();
+            .onConflictDoNothing()
+            .returning({ datum: meetingExceptions.occurrenceDate });
           const telo: SmazatVyskytSchuzkyResponse = { ok: true };
           res.json(telo);
+          // Opakované smazání téhož dne nic nevloží, a tak se ani znovu nehlásí.
+          if (
+            vlozene.length > 0 &&
+            !jeTise(req) &&
+            maSmyslHlasitVyskyt(radek, datum, dnesniDatumYmd())
+          ) {
+            void oznamZruseniSchuzky({
+              schuzka: radek,
+              vyskyt: datum,
+              autorId: (req as AutentizovanyRequest).uzivatel.id,
+            });
+          }
         } catch {
           vnitrniChyba(res);
         }

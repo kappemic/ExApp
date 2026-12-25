@@ -55,6 +55,8 @@ import {
 import {
   smazAvatarUctu,
 } from "./r2-uklid";
+import { posunPoSmazaniUctu, zamkniVypravyUctu } from "./nahradnici";
+import { oznamPosunNahradniku } from "./push";
 import {
   chybaKombinace3D,
   isKnownRole,
@@ -599,13 +601,17 @@ export function registrujCleny(app: Express): void {
             return;
           }
           await smazAvatarUctu(id, cil.avatarUrl);
-          const smazane = await db
-            .delete(users)
-            .where(
-              jeSuperadmin ? podminkaNePosledniSuperadmin(id) : eq(users.id, id),
-            )
-            .returning({ id: users.id });
-          if (smazane.length === 0) {
+          const posuny = await db.transaction(async (tx) => {
+            const vypravy = await zamkniVypravyUctu(tx, id);
+            const smazane = await tx
+              .delete(users)
+              .where(
+                jeSuperadmin ? podminkaNePosledniSuperadmin(id) : eq(users.id, id),
+              )
+              .returning({ id: users.id });
+            return smazane.length === 0 ? null : await posunPoSmazaniUctu(tx, vypravy);
+          });
+          if (posuny === null) {
             if (jeSuperadmin) {
               posliChybu(res, "ZAKAZANO", HLASKA_POSLEDNI_SUPERADMIN_SMAZAT);
               return;
@@ -615,6 +621,7 @@ export function registrujCleny(app: Express): void {
           }
           const telo: SmazatUzivateleResponse = { ok: true };
           res.json(telo);
+          void oznamPosunNahradniku(posuny);
         } catch {
           if (!res.headersSent) {
             posliChybu(res, "VNITRNI_CHYBA", "Něco se pokazilo. Zkus to prosím později.");

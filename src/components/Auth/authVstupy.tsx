@@ -2,6 +2,7 @@ import type { InputHTMLAttributes, JSX, ReactNode } from "react";
 import { Link } from "react-router-dom";
 import Ikona, { type NazevIkony } from "../Ikona";
 import { POPISEK_POLE } from "../formular-tridy";
+import { VALIDACE, normalizujKod } from "../../shared/api-types";
 
 const VSTUP_ZAKLAD =
   "h-[46px] w-full rounded-[11px] border bg-povrch px-3.5 text-base text-inkoust placeholder:text-ink-4 transition-colors motion-reduce:transition-none focus:outline-none focus-visible:ring-2 focus-visible:ring-smrk/25 min-[90rem]:text-[13.5px]";
@@ -137,19 +138,21 @@ export function AuthVstup({
 /** Heslo: ikona zámku zároveň heslo ukáže a skryje. */
 export function AuthHeslo({
   id,
+  label = "Heslo",
   chyba,
   ukazat,
   onUkazat,
   vstup,
 }: {
   id: string;
+  label?: string;
   chyba?: string;
   ukazat: boolean;
   onUkazat: () => void;
   vstup: InputHTMLAttributes<HTMLInputElement>;
 }): JSX.Element {
   return (
-    <AuthPole id={id} label="Heslo" chyba={chyba}>
+    <AuthPole id={id} label={label} chyba={chyba}>
       <div className="relative">
         <input
           {...vstup}
@@ -173,8 +176,70 @@ export function AuthHeslo({
   );
 }
 
-/** Karta „Kde kód vzít“ pod polem pro pozvánkový kód. */
-export function AuthKdeKodVzit(): JSX.Element {
+/** Osmiznakový kód s tlačítkem Vložit (pozvánka i nové heslo). */
+export function AuthKod({
+  id,
+  label,
+  chyba,
+  hodnota,
+  onZmena,
+  onChybaVlozeni,
+}: {
+  id: string;
+  label: string;
+  chyba?: string;
+  hodnota: string;
+  onZmena: (kod: string) => void;
+  /** `null` = vložení se povedlo. */
+  onChybaVlozeni: (chyba: string | null) => void;
+}): JSX.Element {
+  async function vloz(): Promise<void> {
+    try {
+      const text = await navigator.clipboard.readText();
+      onZmena(normalizujKod(text).slice(0, VALIDACE.kodDelka));
+      onChybaVlozeni(null);
+    } catch {
+      onChybaVlozeni("Kód se nepodařilo vložit. Zadej ho ručně.");
+    }
+  }
+
+  return (
+    <AuthPole id={id} label={label} chyba={chyba}>
+      <div
+        className={`flex h-14 items-center gap-2 rounded-xl border bg-povrch pl-3.5 pr-3 transition-colors motion-reduce:transition-none focus-within:ring-2 focus-within:ring-smrk/25 lg:gap-2.5 lg:pl-4 ${
+          chyba !== undefined ? "border-akcent" : "border-pole focus-within:border-smrk"
+        }`}
+      >
+        <input
+          id={id}
+          name="kod"
+          type="text"
+          autoComplete="one-time-code"
+          autoCapitalize="characters"
+          spellCheck={false}
+          value={hodnota}
+          onChange={(e) => onZmena(normalizujKod(e.target.value))}
+          aria-invalid={chyba !== undefined}
+          aria-describedby={chyba !== undefined ? `${id}-chyba` : undefined}
+          placeholder="••••••••"
+          maxLength={VALIDACE.kodDelka}
+          className="h-full min-w-0 flex-1 bg-transparent font-display text-xl font-semibold uppercase tracking-[1.4px] text-inkoust placeholder:text-ink-4 focus:outline-none lg:text-[22px] lg:tracking-[1.6px]"
+        />
+        <button
+          type="button"
+          onClick={() => void vloz()}
+          className="nahled-press relative inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg bg-mlha px-2.5 text-xs font-semibold text-smrk before:absolute before:-inset-1 hover:bg-linka focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-smrk lg:h-8"
+        >
+          <Ikona nazev="clipboard" className="size-3.5" />
+          Vložit
+        </button>
+      </div>
+    </AuthPole>
+  );
+}
+
+/** Karta „Kde kód vzít“ pod polem pro kód. */
+export function AuthKdeKodVzit({ children }: { children: string }): JSX.Element {
   return (
     <div className="flex gap-3 rounded-2xl bg-povrch-2 p-3.5 lg:rounded-[14px]">
       <span aria-hidden="true" className="flex size-8 shrink-0 items-center justify-center rounded-[10px] bg-okr-100 text-okr">
@@ -183,7 +248,7 @@ export function AuthKdeKodVzit(): JSX.Element {
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <p className="text-[13px] font-semibold text-inkoust">Kde kód vzít</p>
         <p className="text-[12.5px] leading-[18px] text-mech">
-          Vedoucí ho vytvoří v menu Více → Pozvánkové kódy a pošle ti ho. Má 8 znaků a platí jen chvíli.
+          {children}
         </p>
       </div>
     </div>

@@ -19,13 +19,35 @@ Threat model: důvěryhodnost hranice = HTTP požadavek se session cookie
 - **Follow-up:** verifikační krok na novou adresu a zneplatnění session
   po změně hesla.
 
+## Zapomenuté heslo přes kód (PŘIJATÉ OMEZENÍ)
+
+- **Stav:** aplikace neposílá e-maily. Hlavní admin vytvoří členovi kód
+  (`POST /api/users/:id/kod-hesla`), člen s ním nastaví nové heslo
+  (`POST /api/obnova-hesla`, `server/src/obnova-hesla-routes.ts`). Kód má
+  8 znaků, platí 30 minut a jednou, nový zneplatní předchozí. V DB
+  (`obnova_hesla`, migrace 0033) je jen bcrypt hash. Neznámý e-mail a špatný
+  kód vrací stejnou odpověď.
+- **Zbývá:** hlavní admin může kód použít sám a převzít cizí účet. Kdo kód
+  zachytí cestou (chat, SMS), může udělat totéž. Session na jiných zařízeních
+  platí po změně hesla dál, stejně jako u změny v Profilu.
+
+## Smazání vlastního účtu
+
+- **Stav:** `DELETE /api/me` maže vždy jen účet ze session, vyžaduje heslo
+  a sdílí limit 5 pokusů za minutu s `PATCH /api/me`. Poslední hlavní admin
+  účet smazat nemůže. Zprávy a fotky zůstanou, otisk jména u zpráv se vymaže
+  (`server/src/smazani-uctu.ts`).
+- **Zbývá:** jméno napsané v textu cizí zprávy zůstane. Smazání člena adminem
+  (`DELETE /api/users/:id`) otisk jména u zpráv ponechává.
+
 ## Rate-limit je jen částečný (ZNÁMÉ OMEZENÍ)
 
 - **Stav:** každá akce má vlastní počítadlo za minutu
   (`server/src/prihlaseni-limit.ts`, odpověď `429 MOC_POZADAVKU`):
   `POST /api/login` 10 pokusů na IP a k tomu 20 na e-mail, `POST /api/register`
   40 na IP, `POST /api/kody/overit` 40 na IP, `POST /api/admin/codes` 20 na
-  účet. Registrace a kódy mají víc, protože se klub registruje společně
+  účet, `POST /api/obnova-hesla` 10 na IP a k tomu 10 na e-mail. Registrace
+  a kódy mají víc, protože se klub registruje společně
   z jedné sítě. `PATCH /api/me` má 5 pokusů/min/účet
   (`server/src/profil-limit.ts`). Vlastní limity na účet má i odesílání zpráv
   a oznámení. Čítače jsou v paměti procesu, takže na více instancích limit

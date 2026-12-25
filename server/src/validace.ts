@@ -18,6 +18,8 @@ export type {
 export {
   validujRegistraci,
   validujPrihlaseni,
+  validujObnovuHesla,
+  validujSmazaniUctu,
   validujOvereniKodu,
   validujNovyKod,
   validujPoznamkuKodu,
@@ -85,6 +87,7 @@ export {
   validujDiscordNastaveni,
 } from "./validace-domeny/discord";
 export { validujOpravneni } from "./validace-domeny/opravneni";
+export { validujPrihlasku } from "./validace-domeny/prihlaska";
 export type {
   CistaZprava,
 } from "./validace-domeny/zpravy";

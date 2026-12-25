@@ -35,6 +35,10 @@ export type {
   UpravitClenaRequest,
   AdminClen,
   UpravitClenaResponse,
+  VytvoritKodHeslaResponse,
+  ObnovaHeslaRequest,
+  SmazatVlastniUcetRequest,
+  SmazatVlastniUcetResponse,
 } from "./api-typy/ucty";
 export {
   ADMIN_CODES_PATH,
@@ -45,6 +49,9 @@ export {
   CLENOVE_PATH,
   CLEN_DETAIL_VZOR,
   clenDetailPath,
+  OBNOVA_HESLA_PATH,
+  KOD_HESLA_PLATNOST_MINUT,
+  kodHeslaPath,
 } from "./api-typy/ucty";
 export type {
   StavVypravy,
@@ -67,6 +74,7 @@ export type {
   ApiCestaSnimek,
   ExpediceDetailResponse,
   UcastniciListResponse,
+  PrihlasitNaVypravuRequest,
   PrihlasitNaVypravuResponse,
   OdhlasitResponse,
   DochazkaZaznam,
@@ -86,6 +94,9 @@ export type {
   PridatUcastnikaPoUzavreniRequest,
   PridatUcastnikaPoUzavreniResponse,
   OdebratUcastnikaResponse,
+  ApiNahradnik,
+  PridatSeMeziNahradnikyResponse,
+  OdejitZNahradnikuResponse,
 } from "./api-typy/expedice";
 export {
   EXPEDITIONS_PATH,
@@ -105,6 +116,8 @@ export {
   EXPEDICE_ODHLASIT_VZOR,
   EXPEDICE_UZAVRIT_VZOR,
   EXPEDICE_UCASTNIK_DETAIL_VZOR,
+  EXPEDICE_NAHRADNICI_VZOR,
+  nahradniciPath,
   expediceDetailPath,
   ucastniciPath,
   prihlasitPath,
@@ -162,6 +175,7 @@ export {
   MEETINGS_PATH,
   MEETING_DETAIL_VZOR,
   schuzkaOccurrencePath,
+  SCHUZKA_TISE_PARAM,
   schuzkyListUrl,
   schuzkaDetailPath,
   MATICE_SCHUZKY,

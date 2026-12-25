@@ -12,8 +12,7 @@
  * `kapacita_celkem` vs COUNT řádků v `participants`.
  */
 
-import { count, eq, inArray, ne, sql } from "drizzle-orm";
-import { jeUnikatniKolize } from "./bff-sdilene";
+import { count, eq, inArray, ne } from "drizzle-orm";
 import type {
   ApiExpedice,
   ApiUcastnik,
@@ -182,56 +181,6 @@ export async function nactiPoctyUcastniku(
     .groupBy(participants.expeditionId);
   for (const radek of radky) mapa.set(radek.expeditionId, radek.pocet);
   return mapa;
-}
-
-/**
- * Jedno SQL: zamkne řádek výpravy, spočítá místa a vloží přihlášku.
- * Dvě souběžná přihlášení na poslední místo tak neprojdou obě.
- * `plno` = výprava je plná nebo mezitím zmizela. `kolize` = UNIQUE 23505.
- */
-export async function prihlasPokudJeMisto(
-  db: Db,
-  expeditionId: string,
-  userId: string,
-): Promise<
-  | { stav: "prihlasen"; id: string; createdAt: Date }
-  | { stav: "plno" }
-  | { stav: "kolize" }
-> {
-  try {
-    const vysledek = await db.execute(sql`
-      WITH zamceno AS (
-        SELECT id, kapacita_celkem
-        FROM expeditions
-        WHERE id = ${expeditionId}
-        FOR UPDATE
-      ),
-      obsazeno AS (
-        SELECT count(*)::int AS pocet
-        FROM participants
-        WHERE expedition_id = ${expeditionId}
-      )
-      INSERT INTO participants (expedition_id, user_id, clen_id, status)
-      SELECT ${expeditionId}, ${userId}::uuid, NULL, 'prihlasen'
-      FROM zamceno
-      CROSS JOIN obsazeno
-      WHERE zamceno.kapacita_celkem = 0
-         OR obsazeno.pocet < zamceno.kapacita_celkem
-      RETURNING id::text AS id, created_at
-    `);
-    const radek: unknown = vysledek.rows[0];
-    if (typeof radek !== "object" || radek === null) return { stav: "plno" };
-    const id: unknown = (radek as { id?: unknown }).id;
-    const cas: unknown = (radek as { created_at?: unknown }).created_at;
-    const createdAt = cas instanceof Date ? cas : new Date(String(cas));
-    if (typeof id !== "string" || Number.isNaN(createdAt.getTime())) {
-      return { stav: "plno" };
-    }
-    return { stav: "prihlasen", id, createdAt };
-  } catch (chyba: unknown) {
-    if (jeUnikatniKolize(chyba)) return { stav: "kolize" };
-    throw chyba;
-  }
 }
 
 /** Počet přihlášek výpravy (všechny statusy — obsazenost kapacity). */

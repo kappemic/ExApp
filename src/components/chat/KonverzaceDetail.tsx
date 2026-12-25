@@ -1,5 +1,4 @@
 import Ikona from "../Ikona";
-import { useNavigate } from "react-router-dom";
 import NavigacniRozbalovak from "../Navbar/NavigacniRozbalovak";
 import { inicialyProAvatar } from "../../lib/storage/avatar";
 import {
@@ -80,6 +79,8 @@ export interface KonverzaceDetailProps {
   onPoOdeslani?: () => void;
   /** Náhled poslední zprávy v seznamu, ještě před potvrzením serveru. */
   onNahled?: (zprava: ApiZprava | null) => void;
+  /** Ztlumí nebo zase zapne oznámení, vrací chybu. Chybí tam, odkud oznámení nechodí. */
+  onZtlumit?: (ztlumeno: boolean) => Promise<string | null>;
   /** Vlastní skupina: otevře potvrzení smazání (jen správce). */
   onSmazatSkupinu?: (spoustec: HTMLElement) => void;
   /** Otevře formulář přístupu skupiny (admin). */
@@ -236,6 +237,7 @@ export default function KonverzaceDetail({
   onPrecteno,
   onPoOdeslani,
   onNahled,
+  onZtlumit,
   onSmazatSkupinu,
   onUpravitSkupinu,
 }: KonverzaceDetailProps): JSX.Element {
@@ -335,9 +337,15 @@ export default function KonverzaceDetail({
     [nactiStranku],
   );
   const lightroom = useChatLightroom(nactiFotkyVlaknaTeto);
-  const navigate = useNavigate();
   const menuKotva = useRef<HTMLButtonElement>(null);
   const [menuOtevreno, setMenuOtevreno] = useState<boolean>(false);
+  const ztlumeno: boolean = konverzace.ztlumeno === true;
+  const [chybaZtlumeni, setChybaZtlumeni] = useState<string | null>(null);
+  async function prepniZtlumeni(): Promise<void> {
+    if (onZtlumit === undefined) return;
+    setChybaZtlumeni(null);
+    setChybaZtlumeni(await onZtlumit(!ztlumeno));
+  }
   const [hledaVlakno, setHledaVlakno] = useState<boolean>(false);
   const [dotazVlakna, setDotazVlakna] = useState<string>("");
   const [pretazene, setPretazene] = useState<{ token: number; soubory: readonly File[] } | null>(null);
@@ -804,6 +812,7 @@ export default function KonverzaceDetail({
                       ? tvarClenu(clenove.length)
                       : "Obecná domluva"
                     : "Vlákno výpravy"}
+            {ztlumeno ? " · ztlumeno" : ""}
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-2">
@@ -819,14 +828,17 @@ export default function KonverzaceDetail({
           >
             <Ikona nazev="search" className="size-[15px]" />
           </button>
-          <button
-            type="button"
-            aria-label="Nastavení oznámení"
-            onClick={() => navigate("/profil")}
-            className={`${TLACITKO_HLAVICKY} hidden min-[90rem]:inline-flex`}
-          >
-            <Ikona nazev="bell" className="size-[15px]" />
-          </button>
+          {onZtlumit !== undefined ? (
+            <button
+              type="button"
+              aria-label={ztlumeno ? "Zapnout oznámení" : "Ztlumit oznámení"}
+              title={ztlumeno ? "Zapnout oznámení" : "Ztlumit oznámení"}
+              onClick={() => void prepniZtlumeni()}
+              className={`${TLACITKO_HLAVICKY} hidden min-[90rem]:inline-flex`}
+            >
+              <Ikona nazev={ztlumeno ? "bell-off" : "bell"} className="size-[15px]" />
+            </button>
+          ) : null}
           {jeSkupina && onUpravitSkupinu !== undefined ? (
             <button
               type="button"
@@ -866,6 +878,16 @@ export default function KonverzaceDetail({
                 setHledaVlakno(true);
               }}
             />
+            {onZtlumit !== undefined ? (
+              <PolozkaMenu
+                popisek={ztlumeno ? "Zapnout oznámení" : "Ztlumit oznámení"}
+                className="min-[90rem]:hidden"
+                onClick={() => {
+                  setMenuOtevreno(false);
+                  void prepniZtlumeni();
+                }}
+              />
+            ) : null}
             {maLightroom ? (
               <PolozkaMenu
                 popisek="Fotky z konverzace"
@@ -898,6 +920,12 @@ export default function KonverzaceDetail({
           </NavigacniRozbalovak>
         </div>
       </header>
+
+      {chybaZtlumeni !== null ? (
+        <p role="alert" className="pb-3 text-[13px] font-semibold text-akcent lg:px-5 lg:pt-3">
+          {chybaZtlumeni}
+        </p>
+      ) : null}
 
       {hledaVlakno ? (
         <div className="nabeh-dolu flex items-center gap-2 pb-3 lg:px-5 lg:pt-3">

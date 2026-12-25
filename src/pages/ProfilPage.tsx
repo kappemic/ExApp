@@ -12,8 +12,9 @@ import { ROLE_LIST, type Role } from "../config/roles";
 import { useAuth } from "../hooks/useAuth";
 import { nahratAvatar, useProfile } from "../hooks/useProfile";
 import ProfileForm from "../components/profil/ProfileForm";
+import SmazaniUctu from "../components/profil/SmazaniUctu";
 import { DlazdiceStatu, IdentitaProfilu, KARTA_UDAJU, ProfilovaKarta, RadekUdaje } from "../components/ProfilKusy";
-import { useOznameniZarizeni } from "../hooks/useOznameniZarizeni";
+import OznameniSheet from "../components/nastaveni/OznameniSheet";
 import { useSearchParams } from "react-router-dom";
 import { zobrazeniTelefonu } from "../shared/telefon";
 import { getMojeStatistiky } from "../lib/statistiky-api";
@@ -168,29 +169,16 @@ function kmCislo(km: number): string {
   return km.toLocaleString("cs-CZ", { maximumFractionDigits: 1 });
 }
 
-/**
- * Push v zařízení jako jedno tlačítko pod instalací aplikace.
- * Zapnuté oznámení jde stejným tlačítkem vypnout.
- */
+/** Otevře okno, kde jde oznámení zapnout a vybrat, co má chodit. */
 function TlacitkoOznameni({ trida }: { trida: string }): JSX.Element {
-  const { zapnuto, bezi, hlaska, prepnout } = useOznameniZarizeni();
+  const [otevreno, setOtevreno] = useState(false);
   return (
     <>
-      <button
-        type="button"
-        onClick={() => void prepnout()}
-        disabled={bezi}
-        aria-pressed={zapnuto}
-        className={trida}
-      >
+      <button type="button" aria-haspopup="dialog" onClick={() => setOtevreno(true)} className={trida}>
         <Ikona nazev="bell" className="size-4" />
-        {zapnuto ? "Vypnout oznámení" : "Zapnout oznámení"}
+        Nastavit oznámení
       </button>
-      {hlaska !== null ? (
-        <p role="status" className="text-[12.5px] leading-snug text-mech">
-          {hlaska}
-        </p>
-      ) : null}
+      <OznameniSheet otevreno={otevreno} onZavrit={() => setOtevreno(false)} />
     </>
   );
 }
@@ -655,6 +643,9 @@ export default function ProfilPage(): JSX.Element {
             sHeslem
             strava={<StravaKarta navrat={navratZeStravy} />}
           />
+          <div className={upravuje ? "hidden min-[90rem]:block" : ""}>
+            <SmazaniUctu />
+          </div>
         </div>
       </div>
     </main>

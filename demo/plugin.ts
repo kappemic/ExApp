@@ -20,10 +20,12 @@ import {
   PISNE,
   SCHUZKY,
   SKUPINY,
+  NAHRADNICI,
   UCASTNICI,
   UZIVATELE,
   VYPRAVY,
   ZPRAVY,
+  ZTLUMENE,
   fotkyAlba,
   konverzace,
   seznamUzivatelu,
@@ -31,6 +33,8 @@ import {
 } from "./data.ts";
 
 const PREFIX = "/__demo";
+
+const VYPNUTA_OZNAMENI = new Set<string>(["noveVypravy"]);
 
 function posli(res: ServerResponse, status: number, telo: unknown): void {
   res.statusCode = status;
@@ -148,7 +152,7 @@ async function obsluz(req: IncomingMessage, res: ServerResponse, url: URL): Prom
     m = /^\/api\/expeditions\/([^/]+)\/ucastnici$/.exec(cesta);
     if (m) {
       const v = VYPRAVY.find((x) => x.id === m?.[1]);
-      return v ? posli(res, 200, { ucastnici: UCASTNICI.get(v.id) ?? [], expedice: v }) : chyba(res, 404, "Výprava nenalezena.");
+      return v ? posli(res, 200, { ucastnici: (UCASTNICI.get(v.id) ?? []).map((u) => (v.organizatorId === JA.id ? u : { ...u, vzkaz: undefined })), expedice: v, ...(v.stav === "proběhlá" ? {} : { nahradnici: NAHRADNICI.get(v.id) ?? [] }) }) : chyba(res, 404, "Výprava nenalezena.");
     }
     m = /^\/api\/expeditions\/([^/]+)\/fotky$/.exec(cesta);
     if (m) return posli(res, 200, { fotky: FOTKY_VYPRAV.get(m[1]) ?? [] });
@@ -195,7 +199,10 @@ async function obsluz(req: IncomingMessage, res: ServerResponse, url: URL): Prom
           : null,
       });
     }
-    if (cesta === "/api/diskuze/konverzace") return posli(res, 200, { konverzace: konverzace() });
+    if (cesta === "/api/diskuze/konverzace") {
+      return posli(res, 200, { konverzace: konverzace().map((k) => (ZTLUMENE.has(k.key) ? { ...k, ztlumeno: true } : k)) });
+    }
+    if (cesta === "/api/oznameni/volby") return posli(res, 200, { vypnute: [...VYPNUTA_OZNAMENI] });
     if (cesta === "/api/diskuze/zpravy") {
       const kanal = url.searchParams.get("channel") ?? "general";
       return posli(res, 200, { zpravy: ZPRAVY.get(kanal) ?? [], nextCursor: null });
@@ -306,6 +313,27 @@ async function obsluz(req: IncomingMessage, res: ServerResponse, url: URL): Prom
     ZPRAVY.set(klic, seznam);
     return { zprava };
   };
+  if (metoda === "POST" && /^\/api\/users\/[^/]+\/kod-hesla$/.test(cesta)) {
+    return posli(res, 201, { kod: "K7MPQ4XD", expiresAt: new Date(Date.now() + 30 * 60_000).toISOString() });
+  }
+  if (metoda === "PUT" && cesta === "/api/oznameni/volby") {
+    const druh = String(telo["druh"]);
+    if (telo["zapnuto"] === true) VYPNUTA_OZNAMENI.delete(druh);
+    else VYPNUTA_OZNAMENI.add(druh);
+    return posli(res, 200, { vypnute: [...VYPNUTA_OZNAMENI] });
+  }
+  if (metoda === "PUT" && cesta === "/api/diskuze/konverzace/ztlumeni") {
+    const key = String(telo["key"]);
+    if (telo["ztlumeno"] === true) ZTLUMENE.add(key);
+    else ZTLUMENE.delete(key);
+    return posli(res, 200, { ztlumeno: telo["ztlumeno"] === true });
+  }
+  if (metoda === "POST" && cesta === "/api/obnova-hesla") {
+    return chyba(res, 401, "Kód nesedí nebo už neplatí. Zkontroluj e-mail i kód, nebo si řekni o nový.");
+  }
+  if (metoda === "DELETE" && cesta === "/api/me") {
+    return posli(res, 422, { error: { code: "VALIDATION_ERROR", message: "Zkontroluj zvýrazněná pole.", details: { heslo: ["Heslo nesedí."] } } });
+  }
   const ucet = /^\/api\/users\/([^/]+)$/.exec(cesta);
   if (ucet) {
     const i = UZIVATELE.findIndex((u) => u.id === ucet[1]);
@@ -365,21 +393,35 @@ async function obsluz(req: IncomingMessage, res: ServerResponse, url: URL): Prom
   if (metoda === "POST" && m) return posli(res, 201, novaZprava(`skupina:${m[1]}`, "skupina", null));
   m = /^\/api\/expeditions\/([^/]+)\/zpravy$/.exec(cesta);
   if (metoda === "POST" && m) return posli(res, 201, novaZprava(`expedice:${m[1]}`, "expedice", m[1]));
+  m = /^\/api\/expeditions\/([^/]+)\/nahradnici$/.exec(cesta);
+  if (m) {
+    const seznam = (NAHRADNICI.get(m[1]) ?? []).filter((n) => n.userId !== JA.id);
+    if (metoda === "POST") seznam.push({ userId: JA.id, jmeno: `${JA.jmeno} ${JA.prijmeni ?? ""}`.trim(), avatarUrl: null, createdAt: new Date().toISOString() });
+    NAHRADNICI.set(m[1], seznam);
+    return metoda === "POST" ? posli(res, 201, { stav: "nahradnik" }) : posli(res, 200, { ok: true });
+  }
   m = /^\/api\/expeditions\/([^/]+)\/(prihlasit|odhlasit)$/.exec(cesta);
-  if (metoda === "POST" && m) {
+  if ((metoda === "POST" || metoda === "DELETE") && m) {
     const v = VYPRAVY.find((x) => x.id === m?.[1]);
     if (!v) return chyba(res, 404, "Výprava nenalezena.");
     const seznam = UCASTNICI.get(v.id) ?? [];
     if (m[2] === "prihlasit" && !seznam.some((u) => u.userId === JA.id)) {
-      const ucastnik = { id: `demo-u-${Date.now()}`, expeditionId: v.id, userId: JA.id, clenId: null, jmeno: `${JA.jmeno} ${JA.prijmeni ?? ""}`.trim(), status: "prihlasen" as const, createdAt: new Date().toISOString(), avatarUrl: null };
+      const ucastnik = { id: `demo-u-${Date.now()}`, expeditionId: v.id, userId: JA.id, clenId: null, jmeno: `${JA.jmeno} ${JA.prijmeni ?? ""}`.trim(), status: "prihlasen" as const, createdAt: new Date().toISOString(), avatarUrl: null, ...(typeof telo["vzkaz"] === "string" ? { vzkaz: telo["vzkaz"] } : {}) };
       seznam.push(ucastnik);
       v.kapacita.prihlaseno += 1;
       UCASTNICI.set(v.id, seznam);
       return posli(res, 201, { ucastnik, expedice: v });
     }
     if (m[2] === "odhlasit") {
-      UCASTNICI.set(v.id, seznam.filter((u) => u.userId !== JA.id));
-      v.kapacita.prihlaseno = Math.max(0, v.kapacita.prihlaseno - 1);
+      const zbyli = seznam.filter((u) => u.userId !== JA.id);
+      const [prvni, ...dalsi] = NAHRADNICI.get(v.id) ?? [];
+      if (prvni !== undefined) {
+        zbyli.push({ id: `demo-u-${Date.now()}`, expeditionId: v.id, userId: prvni.userId, clenId: null, jmeno: prvni.jmeno, status: "prihlasen", createdAt: new Date().toISOString(), avatarUrl: null });
+        NAHRADNICI.set(v.id, dalsi);
+      } else {
+        v.kapacita.prihlaseno = Math.max(0, v.kapacita.prihlaseno - 1);
+      }
+      UCASTNICI.set(v.id, zbyli);
       return posli(res, 200, { ok: true, expedice: v });
     }
     return posli(res, 200, { expedice: v });

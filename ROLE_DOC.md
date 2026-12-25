@@ -85,7 +85,8 @@ Hlavní admin (`is_superadmin`) je vždy zároveň admin. Běžný admin spravuj
 výpravy, kódy, schůzky a fotky; cizí profily neupravuje a admina neuděluje.
 Hlavní admin to smí a může povýšit člena na admina i na hlavního admina
 (`vyzadujSuperadmina` na `PATCH /api/users/:id`, `PATCH /api/clenove/:id`,
-`DELETE /api/users/:id`).
+`DELETE /api/users/:id`, `POST /api/users/:id/kod-hesla`). Vlastní účet si
+každý smaže přes `DELETE /api/me`, poslední hlavní admin ne.
 Pozvánkový kód nese roli nového účtu (`ROLE_KODU`, migrace 0027): běžný admin
 smí jen `clen`, hlavní admin i `aktivni-clen`, `clen-rady` a `vedeni`. Admin
 z kódu vzniknout nemůže.
@@ -191,9 +192,13 @@ Stara `role` je jen mirror pro zpetnou kompatibilitu
   = `vyzadujPrihlaseni` (nahrat lze jen k probehle vyprave).
   `DELETE /api/expeditions/:id/fotky/:fotkaId` a
   `POST /api/expeditions/:id/fotky/:fotkaId/nahled` = `vyzadujAdmina`.
-- **Verejne / USER:** `GET /api/expeditions`, `GET /api/expeditions/:id`,
-  ucast (`GET /:id/ucastnici`, `POST /:id/prihlasit`, `DELETE /:id/odhlasit`)
-  = PUBLIC / prihlaseny USER (beze zmen).
+- **Prihlaseny USER (`vyzadujPrihlaseni`):** `GET /api/expeditions`, `GET /api/expeditions/:id`,
+  `GET /api/meetings`, `GET /api/meetings/:id`,
+  ucast (`GET /:id/ucastnici`, `POST /:id/prihlasit`, `DELETE /:id/odhlasit`,
+  `POST` a `DELETE /:id/nahradnici`),
+  vlastni volby oznameni (`GET` a `PUT /api/oznameni/volby`,
+  `PUT /api/diskuze/konverzace/ztlumeni`).
+  Bez prihlaseni vraci 401.
 
 ### 6. Registrace skola/trida + meta endpoint
 

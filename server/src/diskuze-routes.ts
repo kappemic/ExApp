@@ -48,6 +48,7 @@ import {
   vnitrniChyba,
 } from "./chyby";
 import { oznameSoukromou, oznameZminky } from "./push";
+import { nactiZtlumene } from "./volby-oznameni";
 import { textSeJmeny } from "./zminky-jmena";
 import { ctiAnketu } from "./ankety";
 import { KLIC_DORUCENI, oznacDorucene } from "./stav-zprav";
@@ -87,7 +88,6 @@ import {
   konverzacePrecteni,
 } from "../../drizzle/schema/konverzace_precteni";
 import {
-  anonymniDiskuzeMeta,
   jeVlaknoNeprectene,
   nactiPrehledZprav,
   slozZobrazovaneJmeno,
@@ -985,6 +985,11 @@ export function registrujDiskuzi(app: Express): void {
         hotove.sort((a, b) => (a.key > b.key ? 1 : a.key < b.key ? -1 : 0));
         if (session === null) {
           for (const konverzace of hotove) konverzace.unreadCount = 0;
+        } else {
+          const ztlumene = await nactiZtlumene(db, session.id);
+          for (const konverzace of hotove) {
+            if (ztlumene.has(konverzace.key)) konverzace.ztlumeno = true;
+          }
         }
         const telo: KonverzaceListResponse = { konverzace: hotove };
         res.json(telo);
@@ -1059,7 +1064,7 @@ export function registrujDiskuzi(app: Express): void {
 
   /* ------------------------------------------------------------------ */
   /* Step 1 — Diskuze unread: meta + read (HANDOFF §10, kontrakt §18).      */
-  /* GET meta = PUBLIC (anonym: lastReadAt null, unread false).             */
+  /* GET meta = USER, stejně jako samotné vlákno.                           */
   /* POST read = USER (idempotentní upsert, userId VŽDY ze session —        */
   /* nikdy z body/query; tělo se ignoruje, čas razí server). Neznámá        */
   /* expedice → 404 NENALEZENO. Odpovědi jen ISO + boolean (žádný secret).  */
@@ -1131,9 +1136,9 @@ export function registrujDiskuzi(app: Express): void {
     return nalezene.length > 0;
   }
 
-  /* GET /api/expeditions/:id/discussion/meta — PUBLIC badge pro tečku. */
+  /* GET /api/expeditions/:id/discussion/meta — USER badge pro tečku. */
   app.get("/api/expeditions/:id/discussion/meta", (req: Request, res: Response) => {
-    void (async (): Promise<void> => {
+    void vyzadujPrihlaseni(req, res, () => void (async (): Promise<void> => {
       const id = ctiIdVypravy(req);
       if (id.length === 0) {
         posliChybu(res, "NENALEZENO", "Výprava nenalezena.");
@@ -1145,16 +1150,10 @@ export function registrujDiskuzi(app: Express): void {
           posliChybu(res, "NENALEZENO", "Výprava nenalezena.");
           return;
         }
-        const session = await ctiVolitelnehoUzivatele(req);
-        const casy = await ctiLatestZpravy(db, id, session?.id ?? null);
-        // Volitelné přihlášení — anonym (null) se nepersonalizuje (unread false).
-        if (session === null) {
-          const telo: DiskuzeMetaResponse = anonymniDiskuzeMeta(casy.latest);
-          res.json(telo);
-          return;
-        }
-        const lastRead: string | null = await ctiLastRead(db, session.id, id);
-        const ucetOd: string | null = await ctiVznikUctu(db, session.id);
+        const userId: string = (req as AutentizovanyRequest).uzivatel.id;
+        const casy = await ctiLatestZpravy(db, id, userId);
+        const lastRead: string | null = await ctiLastRead(db, userId, id);
+        const ucetOd: string | null = await ctiVznikUctu(db, userId);
         const telo: DiskuzeMetaResponse = {
           latestMessageAt: casy.latest,
           lastReadAt: lastRead,
@@ -1164,7 +1163,7 @@ export function registrujDiskuzi(app: Express): void {
       } catch {
         vnitrniChyba(res);
       }
-    })();
+    })());
   });
 
   /* POST /api/expeditions/:id/discussion/read — USER, idempotentní upsert. */

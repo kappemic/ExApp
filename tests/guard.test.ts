@@ -28,7 +28,6 @@ describe("PRISTUP — kontrakt hranice admin vs user", () => {
   it("verejne endpointy jsou PUBLIC", () => {
     expect(PRISTUP[REGISTER_PATH]).toBe("PUBLIC");
     expect(PRISTUP[LOGIN_PATH]).toBe("PUBLIC");
-    expect(PRISTUP[EXPEDITIONS_PATH]).toBe("PUBLIC");
   });
 
   it("/api/me vyzaduje aspon USER", () => {
@@ -39,7 +38,7 @@ describe("PRISTUP — kontrakt hranice admin vs user", () => {
 describe("smiNaEndpoint — matice bez serveru", () => {
   it("neprihlaseny smi jen na PUBLIC", () => {
     expect(smiNaEndpoint(null, REGISTER_PATH)).toBe(true);
-    expect(smiNaEndpoint(null, EXPEDITIONS_PATH)).toBe(true);
+    expect(smiNaEndpoint(null, EXPEDITIONS_PATH)).toBe(false);
     expect(smiNaEndpoint(null, ME_PATH)).toBe(false);
     expect(smiNaEndpoint(null, ADMIN_CODES_PATH)).toBe(false);
     expect(smiNaEndpoint(null, CLENOVE_PATH)).toBe(false);

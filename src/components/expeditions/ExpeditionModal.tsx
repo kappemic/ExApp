@@ -1,5 +1,7 @@
 import Ikona, { type NazevIkony } from "../Ikona";
 import { rozlozSraz } from "../../lib/sraz";
+import { kalendarVypravy } from "../../lib/kalendar-soubor";
+import PridatDoKalendare from "../kalendar/PridatDoKalendare";
 import {
   useCallback,
   useEffect,
@@ -12,6 +14,9 @@ import {
 } from "react";
 import { Link } from "react-router-dom";
 import PrihlaseniVypravaSheet from "../vypravy/PrihlaseniVypravaSheet";
+import VzkazUcastnika from "../vypravy/VzkazUcastnika";
+import { MojePoradi, SeznamNahradniku } from "../vypravy/Nahradnici";
+import { moznostUcasti, POPISEK_UCASTI, poradiNahradnika } from "../../lib/nahradnici";
 import SmazatVypravuSheet from "../vypravy/SmazatVypravuSheet";
 import DochazkaVypravaSheet from "../vypravy/DochazkaVypravaSheet";
 import { useAuth } from "../../hooks/useAuth";
@@ -37,7 +42,9 @@ import {
   smazCestaSnimek,
   nactiUzivateleProSelektor,
   odeberUcastnika,
+  odejdiZNahradniku,
   odhlasZVypravy,
+  pridejSeMeziNahradniky,
   pridejUcastnikaPoUzavreni,
   prihlasNaVypravu,
   smazVypravu,
@@ -45,7 +52,7 @@ import {
   uzavriVypravu,
   type ApiUcastnik,
 } from "../../lib/expeditions-ucast";
-import type { ApiCestaSnimek } from "../../shared/api-types";
+import type { ApiCestaSnimek, ApiNahradnik } from "../../shared/api-types";
 import type { SnimkyCestyVyber } from "./ExpeditionForm";
 import type { Expedition } from "../../lib/mock-expeditions";
 import type {
@@ -204,6 +211,7 @@ function PrehledPrihlasenych({
   const [prvni] = lide;
   if (prvni === undefined) return null;
   const navic = lide.length - KRUHU_NA_TELEFONU;
+  const vzkazu = lide.filter((clovek) => clovek.vzkaz !== undefined).length;
   return (
     <>
       <div className="min-[90rem]:hidden">
@@ -213,6 +221,7 @@ function PrehledPrihlasenych({
             <div className="flex min-w-0 flex-col gap-0.5">
               <p className="truncate text-[14.5px] font-semibold text-inkoust">{prvni.jmeno}</p>
               <p className="text-xs text-ink-3">{probehla ? statusUcastiPopisek(prvni.status) : prihlasenKdy(prvni.createdAt)}</p>
+              <VzkazUcastnika text={prvni.vzkaz} />
             </div>
           </div>
         ) : (
@@ -236,7 +245,7 @@ function PrehledPrihlasenych({
               {vetaJmen(lide.map((clovek) => clovek.jmeno))}
             </span>
             <span className="flex items-center justify-between gap-1.5 text-[13.5px] font-medium text-mech">
-              Zobrazit všechny
+              {vzkazu === 0 ? "Zobrazit všechny" : `Zobrazit všechny a ${vzkazu === 1 ? "vzkaz" : "vzkazy"}`}
               <Ikona nazev="chevron-right" className="size-[18px]" />
             </span>
           </Link>
@@ -254,6 +263,7 @@ function PrehledPrihlasenych({
             <div className="flex min-w-0 flex-1 flex-col gap-px">
               <p className="truncate text-[13.5px] font-semibold text-inkoust">{clovek.jmeno}</p>
               <p className="text-[11.5px] text-ink-3">{probehla ? statusUcastiPopisek(clovek.status) : prihlasenKdy(clovek.createdAt)}</p>
+              <VzkazUcastnika text={clovek.vzkaz} />
             </div>
             <span className="rounded-full bg-mlha px-[9px] py-[3px] text-[10.5px] font-semibold text-smrk">
               {probehla ? (clovek.status === "ucastnil_se" ? "Byl" : "Přihlášen") : "Jede"}
@@ -267,6 +277,7 @@ function PrehledPrihlasenych({
               className="bez-prejeti flex min-h-11 items-center justify-center gap-1.5 border-t border-linka text-[12.5px] font-semibold text-mech hover:text-inkoust focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-smrk"
             >
               Zobrazit všech {lide.length}
+              {lide.slice(RADKU_NA_POCITACI).some((clovek) => clovek.vzkaz !== undefined) ? " a vzkazy" : null}
               <Ikona nazev="arrow-right" className="size-[13px] text-ink-3" />
             </Link>
           </li>
@@ -504,6 +515,7 @@ export default function ExpeditionModal({
   const [cestaZpet, setCestaZpet] = useState<ApiCestaSnimek[]>([]);
   const [ucastStav, setUcastStav] = useState<UcastStav>("nacitani");
   const [ucastnici, setUcastnici] = useState<ApiUcastnik[]>([]);
+  const [nahradnici, setNahradnici] = useState<ApiNahradnik[] | null>(null);
   const [ucastChyba, setUcastChyba] = useState<string | null>(null);
   const [akceBezi, setAkceBezi] = useState<boolean>(false);
   const [akceChyba, setAkceChyba] = useState<string | null>(null);
@@ -567,6 +579,7 @@ export default function ExpeditionModal({
       return;
     }
     setUcastnici(vysledek.data.ucastnici);
+    setNahradnici(vysledek.data.nahradnici);
     setUcastStav("hotovo");
     onAktualizaceRef.current(prevedExpedici(vysledek.data.expedice, expedice.nahledFotkaId));
   }, []);
@@ -753,14 +766,20 @@ export default function ExpeditionModal({
       ? undefined
       : ucastnici.find((u) => u.userId === user.id);
   const jsemPrihlasen: boolean = mojeUcast !== undefined;
+  const moznost = moznostUcasti(plno, nahradnici, user?.id ?? null);
+  const mojePoradi = poradiNahradnika(nahradnici, user?.id ?? null);
   const startNaPrihlaseniRef = useRef<boolean>(startNaPrihlaseni);
   useEffect(() => {
     if (!startNaPrihlaseniRef.current || ucastStav !== "hotovo" || user === null) return;
     startNaPrihlaseniRef.current = false;
-    if (!jsemPrihlasen && stranka) setOtevrenyList("prihlasit");
-  }, [ucastStav, jsemPrihlasen, stranka, user]);
+    if (!jsemPrihlasen && stranka && (moznost === "prihlasit" || moznost === "nahradnik")) setOtevrenyList("prihlasit");
+  }, [ucastStav, jsemPrihlasen, moznost, stranka, user]);
 
   function otevriPrihlaseni(): void {
+    if (moznost === "ceka") {
+      void naOdejitZNahradniku();
+      return;
+    }
     if (stranka) {
       setAkceChyba(null);
       setOtevrenyList("prihlasit");
@@ -769,18 +788,43 @@ export default function ExpeditionModal({
     void potvrdPrihlaseni();
   }
 
-  async function potvrdPrihlaseni(): Promise<void> {
+  async function potvrdPrihlaseni(vzkaz = ""): Promise<void> {
     setAkceBezi(true);
     setAkceChyba(null);
-    const vysledek = await prihlasNaVypravu(expedice.id);
+    if (moznost === "nahradnik") {
+      const zarazeni = await pridejSeMeziNahradniky(expedice.id);
+      setAkceBezi(false);
+      if (!zarazeni.ok) {
+        setAkceChyba(zarazeni.chyba);
+        return;
+      }
+      await nacistiUcastniky(expedice.id);
+      setOtevrenyList(null);
+      return;
+    }
+    const vysledek = await prihlasNaVypravu(expedice.id, vzkaz);
     setAkceBezi(false);
     if (!vysledek.ok) {
       setAkceChyba(vysledek.chyba);
+      // Poslední místo mezitím někdo obsadil: list se přepne na náhradníky.
+      if (vysledek.kod === "KAPACITA_PLNA") await nacistiUcastniky(expedice.id);
       return;
     }
     onAktualizaceRef.current(prevedExpedici(vysledek.data.expedice, expedice.nahledFotkaId));
     await nacistiUcastniky(expedice.id);
     setOtevrenyList(null);
+  }
+
+  async function naOdejitZNahradniku(): Promise<void> {
+    setAkceBezi(true);
+    setAkceChyba(null);
+    const vysledek = await odejdiZNahradniku(expedice.id);
+    setAkceBezi(false);
+    if (!vysledek.ok) {
+      setAkceChyba(vysledek.chyba);
+      return;
+    }
+    await nacistiUcastniky(expedice.id);
   }
 
   async function naOdhlasit(): Promise<void> {
@@ -1102,6 +1146,7 @@ export default function ExpeditionModal({
         }`;
 
   const srazRozlozeny = rozlozSraz(expedice.sraz);
+  const souborDoKalendare = () => kalendarVypravy(expedice, `${window.location.origin}/vypravy/${encodeURIComponent(expedice.id)}`);
   const railStranky = (
     <>
       <section aria-label="Obsazenost výpravy" className="flex flex-col gap-3.5 rounded-2xl border border-linka bg-povrch p-5 shadow-karta">
@@ -1138,15 +1183,17 @@ export default function ExpeditionModal({
             >
               {akceBezi ? "Odhlašuji…" : "Odhlásit se"}
             </button>
+          ) : moznost === "ceka" ? (
+            <MojePoradi poradi={mojePoradi} />
           ) : (
             <button
               type="button"
               onClick={() => otevriPrihlaseni()}
-              disabled={akceBezi || plno}
+              disabled={akceBezi || moznost === "plno"}
               className="nahled-press inline-flex h-11 w-full items-center justify-center gap-2 rounded-[11px] bg-akcent text-[13.5px] font-semibold text-papir hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-60"
             >
-              {akceBezi ? "Přihlašuji…" : plno ? "Plně obsazeno" : "Přihlásit se"}
-              {!plno ? <Ikona nazev="arrow-right" className="size-3.5" /> : null}
+              {akceBezi ? "Moment…" : POPISEK_UCASTI[moznost]}
+              {moznost !== "plno" ? <Ikona nazev="arrow-right" className="size-3.5" /> : null}
             </button>
           )
         ) : null}
@@ -1160,6 +1207,12 @@ export default function ExpeditionModal({
         ) : null}
         {srazRozlozeny.cas !== null ? (
           <RadekLogistiky ikona="train-front" popisek="Odjezd" hodnota={srazRozlozeny.cas} />
+        ) : null}
+        {!archiv ? (
+          <PridatDoKalendare
+            vytvor={souborDoKalendare}
+            trida="nahled-press inline-flex h-11 w-full items-center justify-center gap-2 rounded-[11px] bg-mlha text-[13.5px] font-semibold text-smrk hover:bg-linka focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-smrk"
+          />
         ) : null}
       </section>
     </>
@@ -1313,6 +1366,13 @@ export default function ExpeditionModal({
               {expedice.sraz.trim().length > 0 ? ` · sraz ${expedice.sraz}` : ""}
             </p>
           ) : null}
+          {rezim === "prehled" && !archiv ? (
+            <PridatDoKalendare
+              vytvor={souborDoKalendare}
+              tridaObalu={stranka ? "mt-1 flex flex-col items-start gap-1 min-[90rem]:hidden" : "mt-2 flex flex-col items-start gap-1"}
+              trida="nahled-press -ml-2 inline-flex min-h-11 touch-manipulation items-center gap-2 rounded-xl px-2 text-[13.5px] font-semibold text-smrk focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-smrk"
+            />
+          ) : null}
           </div>
 
           {rezim === "prehled" && !archiv && ucastStav === "hotovo" && akceChyba !== null ? (
@@ -1337,25 +1397,28 @@ export default function ExpeditionModal({
                   Upravit
                 </button>
               ) : null}
-              {jsemPrihlasen ? (
+              {!jsemPrihlasen && moznost === "ceka" ? (
+                <MojePoradi poradi={mojePoradi} className={stranka ? "min-[90rem]:hidden" : "mb-2"} />
+              ) : null}
+              {jsemPrihlasen || moznost === "ceka" ? (
                 <button
                   type="button"
-                  onClick={() => void naOdhlasit()}
+                  onClick={() => void (jsemPrihlasen ? naOdhlasit() : naOdejitZNahradniku())}
                   disabled={akceBezi}
-                  title={akceBezi ? "Odhlašování probíhá…" : "Odhlásit se z výpravy"}
+                  title={akceBezi ? "Odhlašování probíhá…" : jsemPrihlasen ? "Odhlásit se z výpravy" : "Odejít z náhradníků"}
                   className={
                     stranka
                       ? "nahled-press inline-flex h-12 w-full items-center justify-center rounded-xl border border-linka bg-povrch px-6 text-sm font-semibold text-inkoust hover:bg-povrch-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-smrk disabled:opacity-60 min-[90rem]:h-[46px] min-[90rem]:w-auto min-[90rem]:px-[18px]"
                       : "inline-flex min-h-[48px] w-full items-center justify-center rounded-xl border border-linka bg-povrch px-6 text-base font-semibold text-inkoust hover:bg-povrch-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-smrk disabled:opacity-60 sm:w-auto"
                   }
                 >
-                  {akceBezi ? "Odhlašuji…" : "Odhlásit se"}
+                  {akceBezi ? "Moment…" : jsemPrihlasen ? "Odhlásit se" : POPISEK_UCASTI.ceka}
                 </button>
               ) : (
                 <button
                   type="button"
                   onClick={() => otevriPrihlaseni()}
-                  disabled={akceBezi || plno}
+                  disabled={akceBezi || moznost === "plno"}
                   title={plno ? "Výprava je plná" : "Přihlásit se na výpravu"}
                   className={
                     stranka
@@ -1364,7 +1427,7 @@ export default function ExpeditionModal({
                   }
                 >
                   {stranka && !plno ? <Ikona nazev="check" className="hidden size-4 min-[90rem]:block" /> : null}
-                  {akceBezi ? "Přihlašuji…" : plno ? "Plně obsazeno" : "Přihlásit se"}
+                  {akceBezi ? "Moment…" : POPISEK_UCASTI[moznost]}
                 </button>
               )}
             </div>
@@ -1567,6 +1630,13 @@ export default function ExpeditionModal({
                   )
                 ) : null}
               </section>
+              {ucastStav === "hotovo" && nahradnici !== null ? (
+                <SeznamNahradniku
+                  nahradnici={nahradnici}
+                  mojeId={user?.id ?? null}
+                  odkazVsech={`/vypravy/${expedice.id}/kdo-jede`}
+                />
+              ) : null}
 
               {archiv && (
                 <div className="flex w-full flex-col gap-5">
@@ -2012,11 +2082,12 @@ export default function ExpeditionModal({
         expedice={expedice}
         odesilaSe={akceBezi}
         chyba={akceChyba}
+        poradiNahradnika={moznost === "nahradnik" ? (nahradnici?.length ?? 0) + 1 : null}
         onZavrit={() => {
           setOtevrenyList(null);
           setAkceChyba(null);
         }}
-        onPotvrdit={() => void potvrdPrihlaseni()}
+        onPotvrdit={(vzkaz) => void potvrdPrihlaseni(vzkaz)}
       />
       <SmazatVypravuSheet
         otevreno={otevrenyList === "smazat"}

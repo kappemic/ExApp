@@ -29,6 +29,7 @@ import SpodniSheet, {
   TLACITKO_PATICKY_ZRUSIT,
 } from "../shell/SpodniSheet";
 import VstupSNabidkou from "../VstupSNabidkou";
+import KodHesla from "./KodHesla";
 
 type Zalozka = "role" | "udaje";
 
@@ -436,6 +437,7 @@ function FormularSpravy({
                 <Ikona nazev="info" className="mt-px size-[15px] shrink-0 text-ink-3" />
                 E-mail a heslo si každý mění sám v Profilu.
               </p>
+              {vlastniUcet ? null : <KodHesla clenId={clen.id} disabled={ukladam} />}
               <div className="flex items-center justify-between gap-3 rounded-[14px] bg-[#fbede7] p-3 min-[90rem]:rounded-[10px]">
                 <div className="flex min-w-0 flex-col gap-0.5">
                   <p className="text-sm font-semibold text-[#7a3a1b] min-[90rem]:text-[13px]">Odstranit účet</p>

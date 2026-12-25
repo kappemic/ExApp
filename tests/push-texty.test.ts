@@ -32,6 +32,9 @@ describe("push copy", () => {
     expect(
       teloPrihlaseni({ akce: "odhlaseni", vypravaId: "k", nazev: "K", jmeno: " ", pocet: 3, kapacita: 0 }).body,
     ).toBe("Člen · odhlášení\nPřihlášeno 3");
+    expect(
+      teloPrihlaseni({ akce: "prihlaseni", vypravaId: "k", nazev: "K", jmeno: "Petr", pocet: 3, kapacita: 0, vzkaz: "Vezmu auto" }).body,
+    ).toBe("Petr · přihláška\nPřihlášeno 3\n„Vezmu auto“");
   });
 
   it("new trip, change, cancel and reminder", () => {

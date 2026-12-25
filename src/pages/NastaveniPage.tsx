@@ -1,8 +1,9 @@
 import { useEffect, useState, type FormEvent, type JSX } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import AvatarKruh from "../components/AvatarKruh";
 import HlavickaZpet, { ZpetPocitac } from "../components/HlavickaZpet";
 import Ikona from "../components/Ikona";
+import OznameniSheet from "../components/nastaveni/OznameniSheet";
 import Prepinac from "../components/Prepinac";
 import { useAuth } from "../hooks/useAuth";
 import { nactiCleny } from "../lib/admin-clenove";
@@ -93,6 +94,8 @@ const TON_STAVU = {
  */
 export default function NastaveniPage(): JSX.Element {
   const { user, nastaveniOpravneni, nastavOpravneni } = useAuth();
+  // V adrese, aby okno šlo otevřít rovnou z nabídky účtu.
+  const [parametry, setParametry] = useSearchParams();
   const jeAdmin = user?.isAdmin === true || user?.isSuperadmin === true;
   const jeHlavniAdmin = user?.isSuperadmin === true;
   const [opravneni, setOpravneni] = useState<OpravneniNastaveni>(nastaveniOpravneni);
@@ -212,7 +215,7 @@ export default function NastaveniPage(): JSX.Element {
       <div className="hidden items-end justify-between gap-6 min-[90rem]:flex">
         <div>
           <h1 className="font-display text-[40px] font-bold leading-none tracking-[-1.2px] text-inkoust">Nastavení</h1>
-          <p className="mt-2 text-[13.5px] text-mech">Kdo co v aplikaci vidí a smí a co klub posílá na Discord.</p>
+          <p className="mt-2 text-[13.5px] text-mech">Tvoje oznámení, práva členů a co klub posílá na Discord.</p>
         </div>
         {jeAdmin ? (
           <div className="flex items-center gap-4">
@@ -302,8 +305,20 @@ export default function NastaveniPage(): JSX.Element {
           ) : null}
         </section>
 
-        {/* Telefon: Discord pod oprávněními, Přístup až za tlačítkem Uložit. Počítač: oba v pravém sloupci. */}
+        {/* Telefon: oznámení úplně nahoře, Discord pod oprávněními, Přístup až za tlačítkem Uložit. Počítač: všechno v pravém sloupci. */}
         <div className="contents min-[90rem]:flex min-[90rem]:flex-col min-[90rem]:gap-6">
+          <div className={`${KARTA} order-first min-[90rem]:order-none`}>
+            <button
+              type="button"
+              aria-haspopup="dialog"
+              onClick={() => setParametry({ okno: "oznameni" }, { replace: true })}
+              className={`${RADEK} nahled-press bez-prejeti touch-manipulation focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-smrk [@media(hover:hover)_and_(pointer:fine)]:hover:bg-mlha/50`}
+            >
+              <Ikona nazev="bell" className="size-4 shrink-0 text-mech" />
+              <span className="min-w-0 flex-1 font-semibold text-inkoust">Moje oznámení</span>
+              <Ikona nazev="chevron-right" className="size-4 shrink-0 text-ink-4" />
+            </button>
+          </div>
           {spravci.length > 0 ? (
             <section
               aria-labelledby="nastaveni-pristup"
@@ -405,6 +420,11 @@ export default function NastaveniPage(): JSX.Element {
           </div>
         ) : null}
       </form>
+
+      <OznameniSheet
+        otevreno={parametry.get("okno") === "oznameni"}
+        onZavrit={() => setParametry({}, { replace: true })}
+      />
 
       <SpodniSheet
         otevreno={upravovanaPolozka !== null}

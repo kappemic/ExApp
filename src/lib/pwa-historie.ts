@@ -17,7 +17,7 @@ export const MAX_ZNAKU_CELKEM = 1_500_000;
 export const OFFLINE_HLAVICKA = "X-ExApp-Offline";
 /**
  * Weak signal: with a saved copy at hand, the network gets this long. Less once
- * the server is known to be silent. The trip list falls back after 4 s.
+ * the server is known to be silent. The trip list offers a retry after 10 s.
  */
 export const CEKANI_NA_SIT_MS = 3000;
 const CEKANI_BEZ_SPOJENI_MS = 1500;

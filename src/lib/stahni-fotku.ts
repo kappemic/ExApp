@@ -170,7 +170,7 @@ async function smazPrazdneSoubory(slozka: SlozkaKZapisu, nazvy: readonly string[
   }
 }
 
-async function stahniPresOdkaz(blob: Blob, nazev: string): Promise<void> {
+export async function stahniPresOdkaz(blob: Blob, nazev: string): Promise<void> {
   const url = URL.createObjectURL(blob);
   try {
     const odkaz = document.createElement("a");

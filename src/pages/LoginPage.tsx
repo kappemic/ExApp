@@ -1,5 +1,5 @@
 import { useState, type FormEvent, type JSX } from "react";
-import { Navigate, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import AuthRozlozeni from "../components/Auth/AuthRozlozeni";
 import {
   AuthChyba,
@@ -108,23 +108,32 @@ export default function LoginPage(): JSX.Element {
           }}
         />
 
-        <label className="-my-3 flex min-h-11 cursor-pointer items-center gap-2 self-start text-[12.5px] text-mech lg:font-medium">
-          <input
-            type="checkbox"
-            checked={zustat}
-            onChange={(e) => setZustat(e.target.checked)}
-            className="peer sr-only"
-          />
-          <span
-            aria-hidden="true"
-            className={`flex size-[22px] shrink-0 items-center justify-center rounded-[6px] text-povrch peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-smrk lg:size-[18px] lg:rounded-[5px] ${
-              zustat ? "bg-smrk" : "border border-pole bg-povrch"
-            }`}
+        <div className="-my-3 flex items-center justify-between gap-3">
+          <label className="flex min-h-11 cursor-pointer items-center gap-2 text-[12.5px] text-mech lg:font-medium">
+            <input
+              type="checkbox"
+              checked={zustat}
+              onChange={(e) => setZustat(e.target.checked)}
+              className="peer sr-only"
+            />
+            <span
+              aria-hidden="true"
+              className={`flex size-[22px] shrink-0 items-center justify-center rounded-[6px] text-povrch peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-smrk lg:size-[18px] lg:rounded-[5px] ${
+                zustat ? "bg-smrk" : "border border-pole bg-povrch"
+              }`}
+            >
+              {zustat ? <Ikona nazev="check" className="size-3 lg:size-[11px]" tloustka={3} /> : null}
+            </span>
+            Zůstat přihlášený
+          </label>
+          <Link
+            to="/zapomenute-heslo"
+            state={{ email }}
+            className="-mr-2 inline-flex min-h-11 items-center rounded-lg px-2 text-[12.5px] font-semibold text-smrk hover:underline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-smrk"
           >
-            {zustat ? <Ikona nazev="check" className="size-3 lg:size-[11px]" tloustka={3} /> : null}
-          </span>
-          Zůstat přihlášený
-        </label>
+            Zapomenuté heslo?
+          </Link>
+        </div>
 
         <AuthSpodek>
           <AuthPrimarniTlacitko type="submit" disabled={odesilaSe}>

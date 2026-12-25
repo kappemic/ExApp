@@ -181,6 +181,48 @@ export interface UpravitProfilResponse {
 }
 
 /* ------------------------------------------------------------------ */
+/* 4c) DELETE /api/me — smazání vlastního účtu, heslo povinné.          */
+/* Špatné heslo → 422 s details.heslo. Poslední hlavní admin → 403.     */
+/* Zprávy a fotky zůstanou bez jména. Úspěch → 200 a smazaná cookie.    */
+/* ------------------------------------------------------------------ */
+
+export interface SmazatVlastniUcetRequest {
+  heslo: string;
+}
+
+export interface SmazatVlastniUcetResponse {
+  ok: true;
+}
+
+/* ------------------------------------------------------------------ */
+/* 4d) Zapomenuté heslo přes jednorázový kód.                           */
+/* POST /api/users/:id/kod-hesla — jen hlavní admin, ne pro sebe (403). */
+/* Kód se vrátí jen jednou, nový zneplatní předchozí.                   */
+/* POST /api/obnova-hesla — veřejné. Špatný e-mail i kód → 401          */
+/* KOD_NEPLATNY (záměrně nerozlišeno), po expiraci 410. Úspěch → 200    */
+/* s tělem `PrihlaseniResponse` a rovnou session cookie.                */
+/* ------------------------------------------------------------------ */
+
+export const OBNOVA_HESLA_PATH = "/api/obnova-hesla" as const;
+export const KOD_HESLA_PLATNOST_MINUT = 30;
+
+export function kodHeslaPath(userId: string): string {
+  return `/api/users/${encodeURIComponent(userId)}/kod-hesla`;
+}
+
+export interface VytvoritKodHeslaResponse {
+  /** 8 znaků, stejný tvar jako pozvánkový kód. */
+  kod: string;
+  expiresAt: string;
+}
+
+export interface ObnovaHeslaRequest {
+  email: string;
+  kod: string;
+  heslo: string;
+}
+
+/* ------------------------------------------------------------------ */
 /* 5) PATCH /api/clenove/:id — úprava člena (jen ADMIN, Krok 4b)        */
 /* Kontrakt před implementací: UI (ClenDetailModal) dnes ukládá        */
 /* lokálně nad mockem přes onSave; až přijde Neon, pošle stejný        */

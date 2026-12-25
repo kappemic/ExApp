@@ -348,7 +348,7 @@ async function main(): Promise<void> {
     idVypravy = "";
     zkontroluj(
       "GET smazané → 404",
-      await volej("GET", `/api/expeditions/${noveId}`, null),
+      await volej("GET", `/api/expeditions/${noveId}`, cookieAdmin),
       404,
       "NENALEZENO",
     );

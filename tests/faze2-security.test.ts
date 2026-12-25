@@ -9,6 +9,7 @@ import {
   EXPEDICE_DETAIL_VZOR,
   EXPEDICE_FOTKA_DETAIL_VZOR,
   EXPEDICE_FOTKY_VZOR,
+  EXPEDICE_NAHRADNICI_VZOR,
   EXPEDICE_ODHLASIT_VZOR,
   EXPEDICE_PRIHLASIT_VZOR,
   EXPEDICE_UCASTNICI_VZOR,
@@ -184,8 +185,8 @@ describe("validujUpravuExpedice — Fáze 2 rozšíření", () => {
 /* ------------------------------------------------------------------ */
 
 describe("MATICE_EXPEDICE — metoda + cesta → kdo", () => {
-  it("má právě 11 řádků (Krok 2 + dodatečná správa po uzavření, varianta A)", () => {
-    expect(MATICE_EXPEDICE).toHaveLength(11);
+  it("má právě 13 řádků (Krok 2 + dodatečná správa po uzavření + náhradníci)", () => {
+    expect(MATICE_EXPEDICE).toHaveLength(13);
   });
 
   it("dodatečná správa po uzavření je ADMIN (POST ucastnici, DELETE detail)", () => {
@@ -206,11 +207,11 @@ describe("MATICE_EXPEDICE — metoda + cesta → kdo", () => {
     expect(najdi("PATCH", EXPEDICE_UZAVRIT_VZOR)?.kdo).toBe("ADMIN");
   });
 
-  it("GET list + GET detail je PUBLIC", () => {
+  it("GET list + GET detail je USER", () => {
     const najdi = (metoda: string, cesta: string) =>
       MATICE_EXPEDICE.find((r) => r.metoda === metoda && r.cesta === cesta);
-    expect(najdi("GET", EXPEDITIONS_PATH)?.kdo).toBe("PUBLIC");
-    expect(najdi("GET", EXPEDICE_DETAIL_VZOR)?.kdo).toBe("PUBLIC");
+    expect(najdi("GET", EXPEDITIONS_PATH)?.kdo).toBe("USER");
+    expect(najdi("GET", EXPEDICE_DETAIL_VZOR)?.kdo).toBe("USER");
   });
 
   it("účast (seznam/přihlásit/odhlásit) je USER", () => {
@@ -219,12 +220,14 @@ describe("MATICE_EXPEDICE — metoda + cesta → kdo", () => {
     expect(najdi("GET", EXPEDICE_UCASTNICI_VZOR)?.kdo).toBe("USER");
     expect(najdi("POST", EXPEDICE_PRIHLASIT_VZOR)?.kdo).toBe("USER");
     expect(najdi("DELETE", EXPEDICE_ODHLASIT_VZOR)?.kdo).toBe("USER");
+    expect(najdi("POST", EXPEDICE_NAHRADNICI_VZOR)?.kdo).toBe("USER");
+    expect(najdi("DELETE", EXPEDICE_NAHRADNICI_VZOR)?.kdo).toBe("USER");
   });
 });
 
 describe("PRISTUP_KROK2 + PRISTUP_KROK6 — hranice vzorů", () => {
-  it("detail je PUBLIC, účast USER, uzavření ADMIN", () => {
-    expect(PRISTUP_KROK2[EXPEDICE_DETAIL_VZOR]).toBe("PUBLIC");
+  it("detail i účast USER, uzavření ADMIN", () => {
+    expect(PRISTUP_KROK2[EXPEDICE_DETAIL_VZOR]).toBe("USER");
     expect(PRISTUP_KROK2[EXPEDICE_UCASTNICI_VZOR]).toBe("USER");
     expect(PRISTUP_KROK2[EXPEDICE_PRIHLASIT_VZOR]).toBe("USER");
     expect(PRISTUP_KROK2[EXPEDICE_ODHLASIT_VZOR]).toBe("USER");

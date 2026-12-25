@@ -24,6 +24,7 @@ const ChatPage = lazy(() => import("./pages/ChatPage"));
 const FotkyPage = lazy(() => import("./pages/FotkyPage"));
 const ProfilPage = lazy(() => import("./pages/ProfilPage"));
 const RegisterPage = lazy(() => import("./pages/RegisterPage"));
+const ObnovaHeslaPage = lazy(() => import("./pages/ObnovaHeslaPage"));
 const VypravyNahledPage = lazy(() => import("./pages/VypravyNahledPage"));
 const VypravaDetailPage = lazy(() => import("./pages/VypravaDetailPage"));
 const KdoJedePage = lazy(() => import("./pages/KdoJedePage"));
@@ -372,6 +373,14 @@ function AppObsah(): JSX.Element {
               }
             />
             <Route path="/login" element={<LoginPage />} />
+            <Route
+              path="/zapomenute-heslo"
+              element={
+                <OdlozenaStranka>
+                  <ObnovaHeslaPage />
+                </OdlozenaStranka>
+              }
+            />
             <Route
               path="/admin/kody"
               element={

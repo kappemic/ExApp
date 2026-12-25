@@ -166,7 +166,7 @@ function MenuProfil({ onZavrit }: { onZavrit: () => void }): JSX.Element {
     <ul className="flex flex-col gap-0.5">
       <MenuRadek ikona="user" popisek="Můj profil" onClick={() => jdi("/profil")} />
       <MenuRadek ikona="chart-column" popisek="Statistiky" onClick={() => jdi("/profil?tab=statistiky")} />
-      <MenuRadek ikona="bell" popisek="Oznámení" onClick={() => jdi("/nastaveni")} />
+      <MenuRadek ikona="bell" popisek="Oznámení" onClick={() => jdi("/nastaveni?okno=oznameni")} />
       <li role="separator" aria-hidden="true" className="h-px bg-linka" />
       <MenuRadek
         ikona="log-out"

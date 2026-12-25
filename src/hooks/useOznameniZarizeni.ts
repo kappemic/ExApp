@@ -1,5 +1,5 @@
 /**
- * Device push state for the "Zapnout oznámení" button.
+ * Device push state for the switch in OznameniSheet.
  * `zapnuto` comes from maAktivniOdber, which also re-saves the browser
  * subscription on the server, so the button never shows a stale "on".
  */

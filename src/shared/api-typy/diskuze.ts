@@ -342,8 +342,7 @@ export function jePosliZpravuOdpoved(
 /* drizzle/schema/diskuze_precteni.ts): per-user značka                   */
 /* `(user_id, expedice_id) → last_read_at`, PK dvojice, obě FK CASCADE.  */
 /* Smazání zprávy lastReadAt nemění; smazání usera/výpravy maže značky.  */
-/* Matice: GET meta = PUBLIC (anonym: lastReadAt null, unread false —     */
-/* tečka se nepersonalizuje); POST read = USER (idempotentní upsert,      */
+/* Matice: GET meta = USER; POST read = USER (idempotentní upsert,      */
 /* userId VŽDY ze session, nikdy z body/query — jinak by šlo falšovat    */
 /* cizí přečtení). Neznámá expedice → 404 NENALEZENO. Odpovědi nesou jen  */
 /* ISO časy + boolean — žádný secret (stejný zákaz jako §15/§17).         */
@@ -353,7 +352,7 @@ export function jePosliZpravuOdpoved(
 /* cache, pravdou je vždy server (reload čte meta). Aditivní.             */
 /* ------------------------------------------------------------------ */
 
-/** Vlákno diskuze — meta pro badge (GET = PUBLIC). */
+/** Vlákno diskuze — meta pro badge (GET = USER). */
 export const DISKUZE_META_VZOR = "/api/expeditions/:id/discussion/meta" as const;
 /** Značka přečtení vlákna (POST = USER, idempotentní). */
 export const DISKUZE_READ_VZOR = "/api/expeditions/:id/discussion/read" as const;
@@ -372,9 +371,9 @@ export function diskuzeReadPath(id: string): `/api/expeditions/${string}/discuss
 export interface DiskuzeMetaResponse {
   /** MAX(created_at) viditelných zpráv; null = prázdné vlákno. */
   latestMessageAt: string | null;
-  /** Značka přihlášeného pro expedici; null = nikdy nečetl / anonym. */
+  /** Značka přihlášeného pro expedici; null = nikdy nečetl. */
   lastReadAt: string | null;
-  /** True = cizí (i vlastní) nová zpráva po lastReadAt; anonym vždy false. */
+  /** True = cizí (i vlastní) nová zpráva po lastReadAt. */
   unread: boolean;
 }
 
@@ -394,9 +393,9 @@ export type DiskuzePrecteniCesta =
   | typeof DISKUZE_META_VZOR
   | typeof DISKUZE_READ_VZOR;
 
-/** Hranice unread: meta PUBLIC, read přihlášený. */
+/** Hranice unread: meta i read jen přihlášený. */
 export const PRISTUP_DISKUZE_PRECTENI: Record<DiskuzePrecteniCesta, AuthRole | "PUBLIC"> = {
-  [DISKUZE_META_VZOR]: "PUBLIC",
+  [DISKUZE_META_VZOR]: "USER",
   [DISKUZE_READ_VZOR]: "USER",
 } as const;
 
@@ -409,14 +408,14 @@ export interface MaticeRadekDiskuzePrecteni {
 
 /**
  * Matice oprávnění unread (metoda + cesta → kdo smí).
- * GET meta = PUBLIC (anonym unread false); POST read = USER (upsert, vždy 200).
+ * GET meta = USER; POST read = USER (upsert, vždy 200).
  */
 export const MATICE_DISKUZE_PRECTENI: readonly MaticeRadekDiskuzePrecteni[] = [
   {
     metoda: "GET",
     cesta: DISKUZE_META_VZOR,
-    kdo: "PUBLIC",
-    uspech: "200 + DiskuzeMetaResponse (anonym: lastReadAt null, unread false)",
+    kdo: "USER",
+    uspech: "200 + DiskuzeMetaResponse",
   },
   {
     metoda: "POST",
@@ -537,6 +536,8 @@ export interface ApiKonverzace {
   lastMessage: ApiZprava | null;
   /** Počet zpráv po lastReadAt (anonym vždy 0, nikdy záporné). */
   unreadCount: number;
+  /** Přihlášený si konverzaci ztlumil: počet zůstává, oznámení nechodí. Jinde chybí. */
+  ztlumeno?: boolean;
 }
 
 /** Seznam konverzací (PUBLIC — čte i anonym). */

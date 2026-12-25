@@ -103,6 +103,13 @@ afterEach(() => {
 });
 
 describe("prihlasNaVypravu — klient bez HTTP (mock fetch)", () => {
+  it("pošle vzkaz pro organizátora", async () => {
+    const fetchMock = vi.fn(async (_url: string, _volby?: RequestInit) => odpovedJson({ ucastnik: dobryUcastnik(), expedice: dobraExpedice() }, 201));
+    vi.stubGlobal("fetch", fetchMock);
+    await prihlasNaVypravu(ID_VYPRAVY, " Vezmu auto ");
+    expect(fetchMock.mock.calls[0]?.[1]?.body).toBe('{"vzkaz":"Vezmu auto"}');
+  });
+
   it("201 přihlásí (POST /prihlasit) a vrátí účastníka + expedici", async () => {
     const zachyt = noveZachyceni();
     mockFetch(

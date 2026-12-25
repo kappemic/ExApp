@@ -8,6 +8,7 @@ import { createRequire } from "node:module";
 import { and, eq, inArray, isNotNull, ne, sql } from "drizzle-orm";
 import type { PushSubscription, RequestOptions, SendResult } from "web-push";
 import { expeditions } from "../../drizzle/schema/expeditions";
+import { konverzaceKlicExpedice } from "../../drizzle/schema/konverzace_precteni";
 import { participants } from "../../drizzle/schema/participants";
 import { pushOdbery } from "../../drizzle/schema/push_odbery";
 import { users } from "../../drizzle/schema/users";
@@ -15,24 +16,30 @@ import { vypravyPripominky } from "../../drizzle/schema/vypravy_pripominky";
 import { idPrijemcu, rozparsujZminky, type ClenProZminku } from "../../src/shared/zminky";
 import { getDb } from "./db";
 import { ctiVerejnouAdresuAplikace, type ZmenaPoleVypravy } from "./discord";
+import { idNahradniku, type Posun } from "./nahradnici";
 import { ctiEnv } from "./prostredi";
 import {
   duvodOdmitnuti,
   jeCasNaPripominku,
   prijemciBezAutora,
   teloNoveVypravy,
+  teloPosunuNahradnika,
   teloPrihlaseni,
   teloPripominky,
   teloSoukrome,
+  teloZmenySchuzky,
   teloZmenyVypravy,
   teloZminky,
+  teloZruseniSchuzky,
   teloZruseniVypravy,
   vyberVapidSubject,
   zitrekVPraze,
   type PushTelo,
 } from "./push-texty";
 
+import type { SchuzkaProOznameni, ZmenaPoleSchuzky } from "./schuzky";
 import { jePushSluzba } from "./push-sluzby";
+import { ponechZajemce, type UrceniOznameni } from "./volby-oznameni";
 import { textSeJmeny } from "./zminky-jmena";
 
 export type { PushTelo } from "./push-texty";
@@ -86,8 +93,13 @@ function duvodChyby(chyba: unknown): string | null {
   return duvodOdmitnuti((chyba as { body?: unknown }).body);
 }
 
-async function odesli(prijemci: readonly string[], telo: PushTelo): Promise<void> {
-  if (prijemci.length === 0) return;
+/** Jediná cesta k zařízení. `urceni` je povinné, aby na volby člena nešlo zapomenout. */
+async function odesli(
+  adresati: readonly string[],
+  urceni: UrceniOznameni,
+  telo: PushTelo,
+): Promise<void> {
+  if (adresati.length === 0) return;
   const vapid = ctiVapid();
   if (vapid === null) {
     console.warn(JSON.stringify({ event: "push_preskocen", duvod: "chybi_vapid" }));
@@ -95,12 +107,14 @@ async function odesli(prijemci: readonly string[], telo: PushTelo): Promise<void
   }
   webpush.setVapidDetails(vapid.subject, vapid.publicKey, vapid.privateKey);
   const db = getDb();
+  const prijemci = await ponechZajemce(db, adresati, urceni);
+  if (prijemci.length === 0) return;
   // Rows saved before the host check may hold any address.
   const odbery = (
     await db
       .select()
       .from(pushOdbery)
-      .where(inArray(pushOdbery.userId, [...prijemci]))
+      .where(inArray(pushOdbery.userId, prijemci))
   ).filter((odber) => jePushSluzba(odber.endpoint));
   await Promise.all(
     odbery.map(async (odber) => {
@@ -234,6 +248,10 @@ export async function oznameZminky(vstup: {
     const prijemci = idPrijemcu(zminky, lide, vstup.autorId);
     await odesli(
       prijemci,
+      {
+        druh: "zminky",
+        konverzace: vstup.vyprava === undefined ? vstup.kanal : konverzaceKlicExpedice(vstup.vyprava.id),
+      },
       teloZminky({
         kanal: vstup.kanal,
         autorJmeno: vstup.autorJmeno,
@@ -254,7 +272,11 @@ export async function oznameSoukromou(vstup: {
   await bezpecne(async () => {
     const text = await textSeJmeny(vstup.text);
     const telo = teloSoukrome({ autorJmeno: vstup.autorJmeno, text, klic: vstup.klic });
-    await odesli([vstup.partnerId], { ...telo, klic: vstup.klic });
+    await odesli(
+      [vstup.partnerId],
+      { druh: "soukrome", konverzace: vstup.klic.toLowerCase() },
+      { ...telo, klic: vstup.klic },
+    );
   });
 }
 
@@ -265,11 +287,13 @@ export async function oznamPrihlaseniOrganizatorovi(vstup: {
   ucastnikId: string;
   jmeno: string;
   pocet: number;
+  vzkaz?: string | null;
 }): Promise<void> {
   await bezpecne(async () => {
     const prijemci = prijemciBezAutora([vstup.vyprava.organizatorId], vstup.ucastnikId);
     await odesli(
       prijemci,
+      { druh: "prihlasky" },
       teloPrihlaseni({
         akce: vstup.akce,
         vypravaId: vstup.vyprava.id,
@@ -277,9 +301,44 @@ export async function oznamPrihlaseniOrganizatorovi(vstup: {
         jmeno: vstup.jmeno,
         pocet: vstup.pocet,
         kapacita: vstup.vyprava.kapacitaCelkem,
+        vzkaz: vstup.vzkaz,
       }),
     );
   });
+}
+
+/** Náhradníci, kteří právě dostali místo, a s nimi organizátor. */
+export async function oznamPosunNahradniku(posuny: readonly Posun[]): Promise<void> {
+  for (const { expeditionId, userIds } of posuny) {
+    await bezpecne(async () => {
+      if (userIds.length === 0) return;
+      const db = getDb();
+      const [vyprava] = await db.select().from(expeditions).where(eq(expeditions.id, expeditionId));
+      if (vyprava === undefined) return;
+      await odesli(userIds, { druh: "vzdy" }, teloPosunuNahradnika(vyprava));
+      const lide = await db
+        .select({ id: users.id, jmeno: users.jmeno, prijmeni: users.prijmeni })
+        .from(users)
+        .where(inArray(users.id, userIds));
+      for (const clovek of lide) {
+        await oznamPrihlaseniOrganizatorovi({
+          akce: "prihlaseni",
+          vyprava,
+          ucastnikId: clovek.id,
+          jmeno: `${clovek.jmeno} ${clovek.prijmeni}`.trim(),
+          pocet: vyprava.kapacitaPrihlaseno,
+        });
+      }
+    });
+  }
+}
+
+async function vsichniKrome(autorId: string): Promise<string[]> {
+  const radky = await getDb().select({ id: users.id }).from(users);
+  return prijemciBezAutora(
+    radky.map((radek) => radek.id),
+    autorId,
+  );
 }
 
 /** New trip for every account except its author. */
@@ -293,16 +352,34 @@ export async function oznamNovouVypravu(vstup: {
   autorId: string;
 }): Promise<void> {
   await bezpecne(async () => {
-    const radky = await getDb().select({ id: users.id }).from(users);
-    const prijemci = prijemciBezAutora(
-      radky.map((radek) => radek.id),
-      vstup.autorId,
-    );
-    await odesli(prijemci, teloNoveVypravy(vstup));
+    await odesli(await vsichniKrome(vstup.autorId), { druh: "noveVypravy" }, teloNoveVypravy(vstup));
   });
 }
 
-/** Changed name, date or meeting point for everyone signed up, except the editor. */
+/** Na schůzky se nikdo nepřihlašuje, změna jde proto všem kromě autora. */
+export async function oznamZmenuSchuzky(vstup: {
+  nazev: string;
+  zmeny: readonly ZmenaPoleSchuzky[];
+  autorId: string;
+}): Promise<void> {
+  await bezpecne(async () => {
+    if (vstup.zmeny.length === 0) return;
+    await odesli(await vsichniKrome(vstup.autorId), { druh: "schuzky" }, teloZmenySchuzky(vstup));
+  });
+}
+
+/** Zrušená schůzka, nebo jen její `vyskyt`, pro všechny kromě autora. */
+export async function oznamZruseniSchuzky(vstup: {
+  schuzka: SchuzkaProOznameni;
+  vyskyt?: string;
+  autorId: string;
+}): Promise<void> {
+  await bezpecne(async () => {
+    await odesli(await vsichniKrome(vstup.autorId), { druh: "schuzky" }, teloZruseniSchuzky(vstup));
+  });
+}
+
+/** Changed name, date or meeting point for everyone signed up or waiting, except the editor. */
 export async function oznamZmenuVypravy(vstup: {
   id: string;
   nazev: string;
@@ -311,8 +388,11 @@ export async function oznamZmenuVypravy(vstup: {
 }): Promise<void> {
   await bezpecne(async () => {
     if (vstup.zmeny.length === 0) return;
-    const prijemci = prijemciBezAutora(await idPrihlasenych(vstup.id), vstup.autorId);
-    await odesli(prijemci, teloZmenyVypravy(vstup));
+    const prijemci = prijemciBezAutora(
+      [...(await idPrihlasenych(vstup.id)), ...(await idNahradniku(getDb(), vstup.id))],
+      vstup.autorId,
+    );
+    await odesli(prijemci, { druh: "zmenyVyprav" }, teloZmenyVypravy(vstup));
   });
 }
 
@@ -328,7 +408,7 @@ export async function oznamZruseniVypravy(vstup: {
   autorId: string;
 }): Promise<void> {
   await bezpecne(async () => {
-    await odesli(prijemciBezAutora(vstup.prijemci, vstup.autorId), teloZruseniVypravy(vstup));
+    await odesli(prijemciBezAutora(vstup.prijemci, vstup.autorId), { druh: "zmenyVyprav" }, teloZruseniVypravy(vstup));
   });
 }
 
@@ -357,7 +437,7 @@ export async function posliPripominkyVyprav(ted: Date = new Date()): Promise<voi
         })
         .returning({ id: vypravyPripominky.expeditionId });
       if (zabrane.length === 0) continue;
-      await odesli(await idPrihlasenych(vyprava.id), teloPripominky(vyprava));
+      await odesli(await idPrihlasenych(vyprava.id), { druh: "zmenyVyprav" }, teloPripominky(vyprava));
     }
   });
 }

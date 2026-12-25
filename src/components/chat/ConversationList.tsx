@@ -37,6 +37,8 @@ export interface PolozkaSeznamu {
   lastMessagePriloha?: string;
   lastMessageAt: string | null;
   unreadCount: number;
+  /** Oznámení z konverzace nechodí, počet nepřečtených zůstává. */
+  ztlumeno?: boolean;
   /** Druhý účastník soukromého chatu. U skupin chybí. */
   partnerId?: string | null;
 }
@@ -112,6 +114,7 @@ export function prevedNaPolozky(
     lastMessageAt: k.lastMessage === null ? null : k.lastMessage.createdAt,
     unreadCount: k.unreadCount,
     partnerId: k.partnerId ?? null,
+    ...(k.ztlumeno === true ? { ztlumeno: true } : {}),
   }));
 }
 
@@ -309,7 +312,7 @@ function RadekKonverzace({
         type="button"
         role="option"
         aria-selected={vybrana}
-        aria-label={`${polozka.nazev} — ${maNeprectene ? popisekNeprectenychKonverzace(polozka.unreadCount) : "přečteno"}`}
+        aria-label={`${polozka.nazev} — ${maNeprectene ? popisekNeprectenychKonverzace(polozka.unreadCount) : "přečteno"}${polozka.ztlumeno === true ? ", ztlumeno" : ""}`}
         title={polozka.nazev}
         onClick={() => onVybrat(polozka.key)}
         className={`bez-prejeti flex min-h-[44px] w-full min-w-0 items-center gap-3 px-3.5 py-3 text-left text-inkoust [touch-action:pan-y] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-smrk min-[90rem]:h-[62px] min-[90rem]:gap-2.5 min-[90rem]:px-5 min-[90rem]:py-0 ${
@@ -342,10 +345,13 @@ function RadekKonverzace({
           <span className="flex min-w-0 items-center justify-between gap-2">
             <span
               title={polozka.nazev}
-              className={`min-w-0 truncate text-[14.5px] min-[90rem]:text-[13.5px] ${maNeprectene ? "font-semibold min-[90rem]:font-bold" : "font-semibold"}`}
+              className={`min-w-0 flex-1 truncate text-[14.5px] min-[90rem]:text-[13.5px] ${maNeprectene ? "font-semibold min-[90rem]:font-bold" : "font-semibold"}`}
               style={{ overflowWrap: "anywhere" }}
             >
               {polozka.nazev}
+              {polozka.ztlumeno === true ? (
+                <Ikona nazev="bell-off" className="mb-0.5 ml-1.5 inline size-3.5 align-middle text-ink-3" />
+              ) : null}
             </span>
             {cas.length > 0 && (
               <time dateTime={polozka.lastMessageAt ?? undefined} className="shrink-0 text-[11.5px] text-ink-3 min-[90rem]:hidden">

@@ -5,7 +5,7 @@ import { ZAPIS_BEZ_SPOJENI } from "./spojeni";
  * Tenká read + write vrstva pro schůzky (Fáze 3).
  *
  * Kontrakt (`src/shared/api-types.ts` §14):
- * - `getSchuzky()` — `GET {VITE_API_BASE_URL}/api/meetings` (PUBLIC);
+ * - `getSchuzky()` — `GET {VITE_API_BASE_URL}/api/meetings` (jen přihlášení);
  *   při jakémkoliv selhání vrací prázdné pole + `errorCode`
  *   (kalendář pak ukazuje jen výpravy — nikdy nevyhazuje).
  * - Mutace (`vytvorSchuzku` / `upravSchuzku` / `smazSchuzku`) —
@@ -15,6 +15,7 @@ import { ZAPIS_BEZ_SPOJENI } from "./spojeni";
 
 import {
   MEETINGS_PATH,
+  SCHUZKA_TISE_PARAM,
   jeApiChyba,
   schuzkaDetailPath,
   schuzkaOccurrencePath,
@@ -128,6 +129,7 @@ export async function getSchuzky(
   let odpoved: Response;
   try {
     odpoved = await fetch(url, {
+      credentials: "include",
       headers: { Accept: "application/json" },
     });
   } catch {
@@ -216,10 +218,12 @@ export async function upravSchuzku(
   return { ok: true, data: { schuzka: telo["schuzka"] } };
 }
 
+/** `tise` = smazání je jen krok úpravy, členům se zrušení nehlásí. */
 export async function smazSchuzku(
   id: string,
   rozsah: RozsahMazaniSchuzky = "rada",
   datum?: string,
+  tise = false,
 ): Promise<SchuzkaVysledek<{ ok: true }>> {
   const zaklad = apiBase();
   if (zaklad.length === 0 || id.length === 0)
@@ -233,9 +237,10 @@ export async function smazSchuzku(
       if (datum !== undefined && ISO_DATUM.test(datum)) {
         params.set("datum", datum);
       }
+      if (tise) params.set(SCHUZKA_TISE_PARAM, "1");
       url = `${zaklad}${schuzkaOccurrencePath(id)}?${params.toString()}`;
     } else {
-      url = `${zaklad}${schuzkaDetailPath(id)}`;
+      url = `${zaklad}${schuzkaDetailPath(id)}${tise ? `?${SCHUZKA_TISE_PARAM}=1` : ""}`;
     }
     odpoved = await fetch(url, {
       method: "DELETE",

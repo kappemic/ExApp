@@ -12,6 +12,7 @@ import type {
   ApiFotka,
   ApiKonverzace,
   ApiSchuzka,
+  ApiNahradnik,
   ApiUcastnik,
   ApiUser,
   ApiZprava,
@@ -174,7 +175,7 @@ const PLANY: Plan[] = [
   { id: "demo-podyji", nazev: "Podyjí – vinice a vyhlídky", od: 16, sraz: "Znojmo, vlakové nádraží, 9:30", popis: "Poklidná trasa nad Dyjí s výhledy na hrad Hardegg. Zhruba 14 km, většinou po rovině, na konci ochutnávka moštu.", kapacita: 15, prihlaseno: 9, organizator: 1, trasa: "https://mapy.com/" },
   { id: "demo-palava", nazev: "Pálava – Děvín", od: 16, sraz: "Mikulov, náměstí, 13:00", popis: "Odpolední výstup na Děvín a návrat přes zříceninu Sirotčí hrádek.", kapacita: 12, prihlaseno: 8, organizator: 2 },
   { id: "demo-beskydy", nazev: "Beskydy – Lysá hora", od: 22, dni: 3, sraz: "Frýdek-Místek, nádraží, 7:15", popis: "Třídenní přechod hřebene s noclehy na chatě. Bereme spacák a čelovku.", kapacita: 14, prihlaseno: 13, organizator: 5 },
-  { id: "demo-viden", nazev: "Vídeň – adventní trhy", od: 22, dni: 2, sraz: "Brno, hlavní nádraží, 6:40", popis: "Kulturní výprava s procházkou po vnitřním městě a večerními trhy.", kapacita: 20, prihlaseno: 11, organizator: 1 },
+  { id: "demo-viden", nazev: "Vídeň – adventní trhy", od: 22, dni: 2, sraz: "Brno, hlavní nádraží, 6:40", popis: "Kulturní výprava s procházkou po vnitřním městě a večerními trhy.", kapacita: 11, prihlaseno: 11, organizator: 1 },
   { id: "demo-jeseniky", nazev: "Jeseníky – zimní tábor", od: 22, dni: 4, sraz: "Šumperk, nádraží, 16:00", popis: "Zimní tábor na chatě pod Pradědem: běžky, sáňky a večerní hry.", kapacita: 12, prihlaseno: 6, organizator: 10 },
   { id: "demo-rip", nazev: "Vánoční výšlap na Říp", od: 30, sraz: "Roudnice nad Labem, 8:00", popis: "Tradiční předvánoční výšlap s čajem nahoře.", kapacita: 0, prihlaseno: 17, organizator: 0 },
   { id: "demo-silvestr", nazev: "Silvestrovský výšlap", od: 42, sraz: "Praha, hlavní nádraží, 9:00", popis: "Poslední výprava roku, krátká trasa a oběd v hospodě.", kapacita: 18, prihlaseno: 4, organizator: 1 },
@@ -276,11 +277,22 @@ export const UCASTNICI = new Map<string, ApiUcastnik[]>(
         status: p.uzavrena ? (i % 7 === 6 ? "omluven" : "ucastnil_se") : "prihlasen",
         createdAt: cas(p.od - 20 + i, 18, 10),
         avatarUrl: null,
+        ...(i === 1 ? { vzkaz: "Pojedu z Brna a vezmu auto, dvě místa mám volná." } : {}),
       });
     }
     return [p.id, seznam];
   }),
 );
+
+/** Plná výprava s pořadníkem. */
+export const NAHRADNICI = new Map<string, ApiNahradnik[]>([
+  [
+    "demo-viden",
+    UZIVATELE.map((u, i) => ({ userId: u.id, jmeno: celeJmeno(i), avatarUrl: null, createdAt: cas(-3 + i, 17, 5) }))
+      .filter((u) => u.userId !== UZIVATELE[0].id && !(UCASTNICI.get("demo-viden") ?? []).some((x) => x.userId === u.userId))
+      .slice(0, 2),
+  ],
+]);
 
 export const FOTKY_VYPRAV = new Map<string, ApiFotka[]>(
   PLANY.filter((p) => p.uzavrena).map((p) => {
@@ -666,6 +678,9 @@ export const SKUPINY: Array<{ id: string; nazev: string; prava: PravoSkupiny[] }
 function prava(role: readonly string[]): PravoSkupiny[] {
   return SKUPINA_ROLE.map((r) => ({ role: r, cist: role.includes(r), psat: role.includes(r) }));
 }
+
+/** Ztlumené konverzace ukázkového uživatele. */
+export const ZTLUMENE = new Set<string>(["general"]);
 
 export function konverzace(): ApiKonverzace[] {
   const posledni = (klic: string): ApiZprava | null => {

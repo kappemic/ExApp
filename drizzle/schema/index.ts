@@ -15,6 +15,9 @@ export type { ClenRow, NewClenRow } from "./clenove";
 export { expeditions } from "./expeditions";
 export type { ExpeditionRow, NewExpeditionRow } from "./expeditions";
 export { participants } from "./participants";
+export { nahradnici } from "./nahradnici";
+export { konverzaceZtlumene, oznameniVypnuta } from "./volby_oznameni";
+export { vzkazyPrihlasek } from "./vzkazy_prihlasek";
 export { vypravyPripominky } from "./vypravy_pripominky";
 export { skryteZpravy } from "./skryte_zpravy";
 export { ankety, anketaHlasy } from "./ankety";
@@ -34,6 +37,7 @@ export type {
   RegistrationCode,
   NewRegistrationCode,
 } from "./registration_codes";
+export { obnovaHesla } from "./obnova_hesla";
 export { stravaTokens } from "./strava_tokens";
 export type { StravaTokensRow, NewStravaTokensRow } from "./strava_tokens";
 export { soukromeZpravy } from "./soukrome_zpravy";

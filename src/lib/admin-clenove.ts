@@ -20,6 +20,7 @@ import {
 } from "../config/roles";
 import {
   USERS_PATH,
+  kodHeslaPath,
   userDetailPath,
   type ApiErrorCode,
   type UserListItem,
@@ -27,6 +28,7 @@ import {
   type SmazatUzivateleResponse,
   type UpravitUdajeUzivatele,
   type UpravitUzivateleResponse,
+  type VytvoritKodHeslaResponse,
 } from "../shared/api-types";
 
 /** Sjednocený výsledek — úspěch nese data, chyba českou hlášku. */
@@ -255,6 +257,31 @@ export async function smazClena(
     return chybaZApiTela(telo);
   } catch {
     return { ok: false, chyba: "Bez připojení účet smazat nejde. Zkus to později." };
+  }
+}
+
+function jeKodHesla(telo: unknown): telo is VytvoritKodHeslaResponse {
+  if (typeof telo !== "object" || telo === null) return false;
+  const kandidat = telo as Record<string, unknown>;
+  return typeof kandidat["kod"] === "string" && typeof kandidat["expiresAt"] === "string";
+}
+
+/** Jednorázový kód pro člena, který zapomněl heslo (jen hlavní admin). */
+export async function vytvorKodHesla(id: string): Promise<ClenoveVysledek<VytvoritKodHeslaResponse>> {
+  const bezSpojeni = "Bez připojení kód vytvořit nejde. Zkus to později.";
+  const zaklad: string = apiBase();
+  if (zaklad.length === 0) return { ok: false, chyba: bezSpojeni };
+  try {
+    const odpoved: Response = await fetch(`${zaklad}${kodHeslaPath(id)}`, {
+      method: "POST",
+      credentials: "include",
+      headers: { Accept: "application/json" },
+    });
+    const telo: unknown = await ctiJsonTelo(odpoved);
+    if (odpoved.status === 201 && jeKodHesla(telo)) return { ok: true, data: telo };
+    return chybaZApiTela(telo);
+  } catch {
+    return { ok: false, chyba: bezSpojeni };
   }
 }
 

@@ -136,12 +136,12 @@ describe("Usle vidí i cizi (Krok 20): km jsou expedition-level", () => {
     expect(okol).toContain("expedice.trasaPolyline");
   });
 
-  it("verejny GET detailu nenavadi session", () => {
+  it("GET detailu staci prihlaseni, spravce byt nemusi", () => {
     const obsah = cti("server/src/vypravy-routes.ts");
     const pozice = obsah.indexOf('app.get("/api/expeditions/:id"');
     expect(pozice).toBeGreaterThan(0);
     const route = obsah.slice(pozice, pozice + 700);
-    expect(route).not.toContain("vyzadujPrihlaseni");
+    expect(route).toContain("vyzadujPrihlaseni");
     expect(route).not.toContain("vyzadujAdmina");
   });
 });

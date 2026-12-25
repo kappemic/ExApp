@@ -3,7 +3,13 @@
  * The title says who writes or which trip it is, the body carries the content.
  * Texts avoid gendered verbs ("se přihlásil/a"), the app does not know gender.
  */
-import { formatujTerminProDiscord, popisTerminuVypravy, type ZmenaPoleVypravy } from "./discord";
+import {
+  formatujDatumProDiscord,
+  formatujTerminProDiscord,
+  popisTerminuVypravy,
+  type ZmenaPoleVypravy,
+} from "./discord";
+import type { SchuzkaProOznameni, ZmenaPoleSchuzky } from "./schuzky";
 
 export interface PushTelo {
   title: string;
@@ -98,12 +104,23 @@ export function teloPrihlaseni(vstup: {
   jmeno: string;
   pocet: number;
   kapacita: number;
+  vzkaz?: string | null;
 }): PushTelo {
   const co = vstup.akce === "prihlaseni" ? "přihláška" : "odhlášení";
+  const vzkaz = vstup.vzkaz ? `\n„${nahledTextu(vstup.vzkaz)}“` : "";
   return {
     title: vstup.nazev.trim(),
-    body: `${jmenoNeboClen(vstup.jmeno)} · ${co}\n${obsazenost(vstup.pocet, vstup.kapacita)}`,
+    body: `${jmenoNeboClen(vstup.jmeno)} · ${co}\n${obsazenost(vstup.pocet, vstup.kapacita)}${vzkaz}`,
     url: odkazNaVypravuVAplikaci(vstup.vypravaId),
+  };
+}
+
+/** Místo se uvolnilo a náhradník je přihlášený. */
+export function teloPosunuNahradnika(vstup: { id: string; nazev: string; datum: string; datumDo: string | null }): PushTelo {
+  return {
+    title: vstup.nazev.trim(),
+    body: `Uvolnilo se místo, jedeš! · ${popisTerminuVypravy(vstup.datum, vstup.datumDo)}`,
+    url: odkazNaVypravuVAplikaci(vstup.id),
   };
 }
 
@@ -146,6 +163,32 @@ export function teloZruseniVypravy(vstup: {
     body: `Zrušeno · ${formatujTerminProDiscord(vstup.datum, vstup.datumDo)} se nekoná`,
     url: "/vypravy",
   };
+}
+
+const KALENDAR_V_APLIKACI = "/vypravy?zobrazeni=kalendar";
+
+export function teloZmenySchuzky(vstup: {
+  nazev: string;
+  zmeny: readonly ZmenaPoleSchuzky[];
+}): PushTelo {
+  return {
+    title: vstup.nazev.trim(),
+    body: `Změna schůzky · ${vstup.zmeny.map((zmena) => `${zmena.pole}: ${zmena.nove}`).join("\n")}`,
+    url: KALENDAR_V_APLIKACI,
+  };
+}
+
+/** `vyskyt` = jeden vynechaný den týdenní řady, jinak končí celá schůzka. */
+export function teloZruseniSchuzky(vstup: {
+  schuzka: Pick<SchuzkaProOznameni, "nazev" | "datum" | "cas" | "opakovani">;
+  vyskyt?: string;
+}): PushTelo {
+  const { nazev, datum, cas, opakovani } = vstup.schuzka;
+  const den = `${formatujDatumProDiscord(vstup.vyskyt ?? datum)}${cas === null ? "" : ` v ${cas}`}`;
+  let body = `Zrušeno · schůzka ${den} se nekoná`;
+  if (vstup.vyskyt !== undefined) body += "\nDalší schůzky platí.";
+  else if (opakovani === "tydenni") body = "Zrušeno · pravidelná schůzka se už nekoná";
+  return { title: nazev.trim(), body, url: KALENDAR_V_APLIKACI };
 }
 
 export function teloPripominky(vstup: { id: string; nazev: string; sraz: string }): PushTelo {

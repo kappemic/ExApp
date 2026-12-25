@@ -40,7 +40,7 @@ async function nactiUsle(expeditionId: string): Promise<UsleData> {
   try {
     const odpoved = await fetch(
       `${zaklad}${expediceDetailPath(expeditionId)}`,
-      { headers: { Accept: "application/json" } },
+      { credentials: "include", headers: { Accept: "application/json" } },
     );
     if (odpoved.ok) {
       const telo: unknown = await odpoved.json();

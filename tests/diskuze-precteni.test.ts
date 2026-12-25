@@ -2,7 +2,7 @@
  * tests/diskuze-precteni.test.ts — Step 1: unread meta + read (HANDOFF §10).
  * Bez DB, bez HTTP — čistě kontrakt + čistá logika + mock fetch:
  * - kontrakt §18 (cesty, guardy, matice, žádný secret v odpovědi).
- * - server/src/diskuze.ts (jeVlaknoNeprectene, anonymniDiskuzeMeta).
+ * - server/src/diskuze.ts (jeVlaknoNeprectene).
  * - src/lib/diskuze-api.ts (markAsRead, optimistic cache
  *   exapp:discussion-lastRead-v1 — cache není pravda, jen cache).
  * - drizzle/schema/diskuze_precteni.ts + migrace 0010 (tvar, PK, CASCADE, nedestruktivní).
@@ -22,7 +22,6 @@ import {
   jeOznacPrecteniOdpoved,
 } from "../src/shared/api-types";
 import {
-  anonymniDiskuzeMeta,
   jeVlaknoNeprectene,
 } from "../server/src/diskuze";
 import {
@@ -87,11 +86,11 @@ describe("kontrakt §18 — cesty", () => {
     expect(diskuzeReadPath("abc")).toBe("/api/expeditions/abc/discussion/read");
   });
 
-  it("matice: meta PUBLIC, read USER (per-user ze session)", () => {
-    expect(PRISTUP_DISKUZE_PRECTENI[DISKUZE_META_VZOR]).toBe("PUBLIC");
+  it("matice: meta i read USER (per-user ze session)", () => {
+    expect(PRISTUP_DISKUZE_PRECTENI[DISKUZE_META_VZOR]).toBe("USER");
     expect(PRISTUP_DISKUZE_PRECTENI[DISKUZE_READ_VZOR]).toBe("USER");
     const radky = MATICE_DISKUZE_PRECTENI.map((radek) => `${radek.metoda} ${radek.cesta} ${radek.kdo}`);
-    expect(radky).toContain("GET /api/expeditions/:id/discussion/meta PUBLIC");
+    expect(radky).toContain("GET /api/expeditions/:id/discussion/meta USER");
     expect(radky).toContain("POST /api/expeditions/:id/discussion/read USER");
   });
 });
@@ -165,20 +164,6 @@ describe("server — unread pravidla (jeVlaknoNeprectene)", () => {
       jeVlaknoNeprectene("2026-10-14T10:04:00.000Z", "2026-10-14T10:05:00.000Z"),
     ).toBe(false);
   });
-
-  it("anonym se nepersonalizuje (unread vždy false)", () => {
-    expect(anonymniDiskuzeMeta("2026-10-14T10:00:00.000Z")).toEqual({
-      latestMessageAt: "2026-10-14T10:00:00.000Z",
-      lastReadAt: null,
-      unread: false,
-    });
-    expect(anonymniDiskuzeMeta(null)).toEqual({
-      latestMessageAt: null,
-      lastReadAt: null,
-      unread: false,
-    });
-  });
-
 });
 
 describe("klient — markAsRead (mock fetch, idempotentní POST)", () => {

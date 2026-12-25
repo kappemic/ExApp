@@ -10,6 +10,7 @@ import { apiBase } from "./api-base";
 import { chybaZApiTela, ctiJsonTelo } from "./api-odpoved";
 import {
   jeApiChyba,
+  nahradniciPath,
   odhlasitPath,
   odebratUcastnikaPath,
   prihlasitPath,
@@ -21,12 +22,15 @@ import {
   USERS_PATH,
   type ApiErrorCode,
   type ApiExpedice,
+  type ApiNahradnik,
   type ApiUcastnik,
   type DochazkaZaznam,
   type OdebratUcastnikaResponse,
   type OdhlasitResponse,
+  type PridatSeMeziNahradnikyResponse,
   type PridatUcastnikaPoUzavreniRequest,
   type PridatUcastnikaPoUzavreniResponse,
+  type PrihlasitNaVypravuRequest,
   type PrihlasitNaVypravuResponse,
   type SmazatExpediciResponse,
   type UcastniciListResponse,
@@ -92,6 +96,7 @@ async function volej(
     | VytvoritExpediciRequest
     | UpravitExpediciRequest
     | PridatUcastnikaPoUzavreniRequest
+    | PrihlasitNaVypravuRequest
     | { dochazka: DochazkaZaznam[] },
 ): Promise<FetchVysledek | null> {
   const zaklad: string = apiBase();
@@ -121,13 +126,16 @@ function jeUcastniciOdpoved(telo: unknown): telo is UcastniciListResponse {
 /** Seznam přihlášených pro modal (vyžaduje session — bez ní 401). */
 export async function nactiUcastniky(
   idVypravy: string,
-): Promise<UcastVysledek<{ ucastnici: ApiUcastnik[]; expedice: ApiExpedice }>> {
+): Promise<
+  UcastVysledek<{ ucastnici: ApiUcastnik[]; expedice: ApiExpedice; nahradnici: ApiNahradnik[] | null }>
+> {
   const vysledek: FetchVysledek | null = await volej(ucastniciPath(idVypravy), "GET");
   if (vysledek === null) {
     return { ok: false, chyba: "Seznam účastníků je bez připojení nedostupný." };
   }
   if (vysledek.status === 200 && jeUcastniciOdpoved(vysledek.telo)) {
-    return { ok: true, data: { ucastnici: vysledek.telo.ucastnici, expedice: vysledek.telo.expedice } };
+    const { ucastnici, expedice, nahradnici } = vysledek.telo;
+    return { ok: true, data: { ucastnici, expedice, nahradnici: nahradnici ?? null } };
   }
   return chybaZApiTela(vysledek.telo);
 }
@@ -141,8 +149,13 @@ function jePrihlasitOdpoved(telo: unknown): telo is PrihlasitNaVypravuResponse {
 /** Přihlášení sebe (USER). Bez backendu → offline hláška (žádný lokální zápis). */
 export async function prihlasNaVypravu(
   idVypravy: string,
+  vzkaz = "",
 ): Promise<UcastVysledek<PrihlasitNaVypravuResponse>> {
-  const vysledek: FetchVysledek | null = await volej(prihlasitPath(idVypravy), "POST", undefined);
+  const vysledek: FetchVysledek | null = await volej(
+    prihlasitPath(idVypravy),
+    "POST",
+    vzkaz.trim().length === 0 ? undefined : { vzkaz: vzkaz.trim() },
+  );
   if (vysledek === null) {
     return { ok: false, chyba: "Bez připojení se přihlásit nejde. Zkus to později." };
   }
@@ -169,6 +182,23 @@ export async function odhlasZVypravy(
   if (vysledek.status === 200 && jeOdhlasitOdpoved(vysledek.telo)) {
     return { ok: true, data: vysledek.telo };
   }
+  return chybaZApiTela(vysledek.telo);
+}
+
+/** Zařadí mě mezi náhradníky, nebo rovnou přihlásí, když se mezitím uvolnilo místo. */
+export async function pridejSeMeziNahradniky(
+  idVypravy: string,
+): Promise<UcastVysledek<PridatSeMeziNahradnikyResponse>> {
+  const vysledek = await volej(nahradniciPath(idVypravy), "POST");
+  if (vysledek === null) return { ok: false, chyba: "Bez připojení to nejde. Zkus to později." };
+  if (vysledek.status === 201) return { ok: true, data: vysledek.telo as PridatSeMeziNahradnikyResponse };
+  return chybaZApiTela(vysledek.telo);
+}
+
+export async function odejdiZNahradniku(idVypravy: string): Promise<UcastVysledek<{ ok: true }>> {
+  const vysledek = await volej(nahradniciPath(idVypravy), "DELETE");
+  if (vysledek === null) return { ok: false, chyba: "Bez připojení to nejde. Zkus to později." };
+  if (vysledek.status === 200) return { ok: true, data: { ok: true } };
   return chybaZApiTela(vysledek.telo);
 }
 

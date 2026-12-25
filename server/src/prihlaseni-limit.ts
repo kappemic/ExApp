@@ -8,7 +8,7 @@
 export const PRIHLASENI_LIMIT_ZA_MINUTU = 10;
 export const PRIHLASENI_OKNO_MS = 60_000;
 
-/** `prihlaseni`, `registrace` and `kod` count per IP, `email` and `novyKod` per account. */
+/** `prihlaseni`, `registrace`, `kod` and `obnova` count per IP, the rest per account. */
 const LIMITY = {
   prihlaseni: PRIHLASENI_LIMIT_ZA_MINUTU,
   /** Slows down guessing one password from many addresses. */
@@ -16,6 +16,9 @@ const LIMITY = {
   registrace: 40,
   kod: 40,
   novyKod: 20,
+  /** Setting a new password with a one-time code. */
+  obnova: 10,
+  obnovaEmail: 10,
 } as const;
 
 export type AkceUctu = keyof typeof LIMITY;
