@@ -67,6 +67,7 @@ import ExpeditionPhotos from "./ExpeditionPhotos";
 import { jeFotkyLightboxOtevreny } from "./FotkyLightbox";
 import VypravaNahled from "./VypravaNahled";
 import { useNahledFotkaId } from "../../hooks/useNahledFotkaId";
+import { urlNahleduFotky } from "../../lib/fotka-nahled";
 import { rozdelViditelne } from "../../lib/sbaleny-seznam";
 import ExpeditionTrasaPrehled from "./ExpeditionTrasaPrehled";
 import StravaParovani from "./StravaParovani";
@@ -359,8 +360,10 @@ function MrizkaSnimku({
           <li key={snimek.id}>
             <a href={srcSnimku(snimek.url)} target="_blank" rel="noopener noreferrer" className="block">
               <img
-                src={srcSnimku(snimek.url)}
+                src={urlNahleduFotky(srcSnimku(snimek.url))}
                 alt={nadpis}
+                loading="lazy"
+                decoding="async"
                 className="aspect-square w-full rounded-xl object-cover"
               />
             </a>

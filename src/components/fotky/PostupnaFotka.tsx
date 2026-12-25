@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ImgHTMLAttributes, type JSX, type SyntheticEvent } from "react";
 import { zaradNacteniFotky } from "../../lib/fotka-fronta";
+import { hlidejPriblizeni } from "../../lib/fotka-priblizeni";
 import { urlNahleduFotky } from "../../lib/fotka-nahled";
 
 type PostupnaFotkaProps = ImgHTMLAttributes<HTMLImageElement> & {
@@ -8,6 +9,8 @@ type PostupnaFotkaProps = ImgHTMLAttributes<HTMLImageElement> & {
   prednost?: boolean;
   /** Full-screen view: veil the open photo instead of a hard blur. */
   zamlzeni?: boolean;
+  /** Neighbour in a swipe strip: starts before it is on screen, but does not jump the queue. */
+  hned?: boolean;
   /** Natural size of the preview, so a justified row can settle before the full file. */
   onRozmer?: (sirka: number, vyska: number) => void;
 };
@@ -54,7 +57,8 @@ function nactiObrazek(adresa: string): Promise<{ sirka: number; vyska: number } 
 
 /**
  * Paints the small `?nahled=1` JPEG first. Grid tiles stay on that preview
- * and start in reading order: top row, left to right, then downward.
+ * and start once they come near the screen, in reading order: top row, left
+ * to right, then downward.
  * A full-screen photo (`zamlzeni`) then loads the stored file and stays misted
  * until it arrives. `loading` from the caller is ignored so the queue,
  * not the browser, decides which image starts.
@@ -63,6 +67,7 @@ export default function PostupnaFotka({
   src,
   prednost = false,
   zamlzeni = false,
+  hned = false,
   onLoad,
   onError,
   onRozmer,
@@ -122,24 +127,28 @@ export default function PostupnaFotka({
       return;
     }
     let zive = true;
-    const cekani = new Promise<void>((resolve) => {
-      uvolniRef.current = resolve;
+    let zrus: () => void = () => undefined;
+    const prestanHlidat = hlidejPriblizeni(hned ? null : imgRef.current, () => {
+      const cekani = new Promise<void>((resolve) => {
+        uvolniRef.current = resolve;
+      });
+      const rect = imgRef.current?.getBoundingClientRect();
+      zrus = zaradNacteniFotky(
+        () => {
+          if (zive) setNahledPovolen(true);
+          return cekani;
+        },
+        false,
+        { y: rect?.top ?? 0, x: rect?.left ?? 0 },
+      );
     });
-    const rect = imgRef.current?.getBoundingClientRect();
-    const zrus = zaradNacteniFotky(
-      () => {
-        if (zive) setNahledPovolen(true);
-        return cekani;
-      },
-      false,
-      { y: rect?.top ?? 0, x: rect?.left ?? 0 },
-    );
     return () => {
       zive = false;
+      prestanHlidat();
       zrus();
       uvolniSlot();
     };
-  }, [src, stejnySoubor, chcePlnou]);
+  }, [src, stejnySoubor, chcePlnou, hned]);
 
   useEffect(() => {
     if (!nahledHotovy || faze !== "nahled" || !chcePlnou || stejnySoubor || src.length === 0) return;

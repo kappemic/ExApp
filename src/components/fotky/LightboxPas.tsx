@@ -220,6 +220,7 @@ function Snimek({
     <PostupnaFotka
       prednost={aktualni}
       zamlzeni={aktualni}
+      hned
       src={snimek.src}
       alt={aktualni ? snimek.alt : ""}
       className={`max-h-full max-w-full object-contain ${
