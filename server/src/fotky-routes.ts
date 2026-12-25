@@ -462,32 +462,30 @@ export function registrujFotkyVyprav(app: Express): void {
             );
             return;
           }
-          const existuje = await db
-            .select({ id: photos.id })
-            .from(photos)
-            .where(and(eq(photos.id, fotkaId), eq(photos.expeditionId, id)))
-            .limit(1);
-          if (existuje.length === 0) {
+          // A photo in the bin cannot be the cover.
+          const nastaveno = await db.transaction(async (tx) => {
+            const nastavene = await tx
+              .update(photos)
+              .set({ jeNahled: true })
+              .where(
+                and(eq(photos.id, fotkaId), eq(photos.expeditionId, id), isNull(photos.smazanoAt)),
+              )
+              .returning({ id: photos.id });
+            if (nastavene.length === 0) return false;
+            await tx
+              .update(photos)
+              .set({ jeNahled: false })
+              .where(and(eq(photos.expeditionId, id), ne(photos.id, fotkaId)));
+            return true;
+          });
+          if (!nastaveno) {
             posliChybu(res, "NENALEZENO", "Fotka nenalezena.");
             return;
           }
-          const nastavene = await db
-            .update(photos)
-            .set({ jeNahled: true })
-            .where(and(eq(photos.id, fotkaId), eq(photos.expeditionId, id)))
-            .returning({ id: photos.id });
-          if (nastavene.length === 0) {
-            posliChybu(res, "NENALEZENO", "Fotka nenalezena.");
-            return;
-          }
-          await db
-            .update(photos)
-            .set({ jeNahled: false })
-            .where(and(eq(photos.expeditionId, id), ne(photos.id, fotkaId)));
           const radky = await db
             .select()
             .from(photos)
-            .where(eq(photos.expeditionId, id))
+            .where(and(eq(photos.expeditionId, id), isNull(photos.smazanoAt)))
             .orderBy(asc(photos.createdAt));
           const telo: NastavitNahledResponse = {
             fotkaId,

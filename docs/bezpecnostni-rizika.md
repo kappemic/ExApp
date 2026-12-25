@@ -21,18 +21,20 @@ Threat model: důvěryhodnost hranice = HTTP požadavek se session cookie
 
 ## Rate-limit je jen částečný (ZNÁMÉ OMEZENÍ)
 
-- **Stav:** `POST /api/login` a `POST /api/register` mají společný limit
-  10 pokusů/min/IP (`server/src/prihlaseni-limit.ts`, odpověď
-  `429 MOC_POZADAVKU`). `PATCH /api/me` má 5 pokusů/min/účet
-  (`server/src/profil-limit.ts`). Vlastní limity má i odesílání zpráv
+- **Stav:** každá akce má vlastní počítadlo za minutu
+  (`server/src/prihlaseni-limit.ts`, odpověď `429 MOC_POZADAVKU`):
+  `POST /api/login` 10 pokusů na IP a k tomu 20 na e-mail, `POST /api/register`
+  40 na IP, `POST /api/kody/overit` 40 na IP, `POST /api/admin/codes` 20 na
+  účet. Registrace a kódy mají víc, protože se klub registruje společně
+  z jedné sítě. `PATCH /api/me` má 5 pokusů/min/účet
+  (`server/src/profil-limit.ts`). Vlastní limity na účet má i odesílání zpráv
   a oznámení. Čítače jsou v paměti procesu, takže na více instancích limit
-  neplatí společně a restart ho vynuluje. Přihlášení se počítá jen podle IP.
-  `POST /api/admin/codes` limit nemá.
-- **Riziko (DDoS / brute-force):** pomalejší hádání hesla z více IP adres
-  (enumerace přes načasování). S ukradenou session zůstává hádání
+  neplatí společně a restart ho vynuluje.
+- **Riziko (DDoS / brute-force):** hádání hesla z více IP adres brzdí jen
+  limit na e-mail. Kdo zná cizí e-mail, může tím limitem majiteli přihlášení
+  na chvíli zablokovat. S ukradenou session zůstává hádání
   současného hesla omezené jen na 5 pokusů za minutu.
-- **Follow-up (povinný):** limity ve sdíleném úložišti a limit přihlášení
-  i podle e-mailu. Do té doby držet krátké expirace kódů (10 min)
+- **Follow-up (povinný):** limity ve sdíleném úložišti. Do té doby držet krátké expirace kódů (10 min)
   a jednotné 401 bez rozlišení e-mail/heslo.
 
 ## CSRF — kontrola Origin (OPRAVENO, zbývají omezení)

@@ -10,6 +10,7 @@ import { vyzadujPrihlaseni, type AutentizovanyRequest } from "./auth";
 import { posliChybu, vnitrniChyba } from "./chyby";
 import { getDb } from "./db";
 import { posliZkousku, verejnyKlicPush } from "./push";
+import { jePushSluzba } from "./push-sluzby";
 
 function ctiOdber(telo: unknown): { endpoint: string; p256dh: string; auth: string } | null {
   if (typeof telo !== "object" || telo === null) return null;
@@ -21,7 +22,7 @@ function ctiOdber(telo: unknown): { endpoint: string; p256dh: string; auth: stri
     return null;
   }
   const cisty = endpoint.trim();
-  if (!cisty.startsWith("https://") || cisty.length > 2000) return null;
+  if (cisty.length > 2000 || !jePushSluzba(cisty)) return null;
   if (p256dh.length === 0 || p256dh.length > 200 || auth.length === 0 || auth.length > 200) {
     return null;
   }
@@ -46,7 +47,7 @@ export function registrujPush(app: Express): void {
         const odber = ctiOdber(req.body);
         if (odber === null) {
           posliChybu(res, "VALIDATION_ERROR", "Odběr oznámení se nepodařilo uložit.", {
-            endpoint: ["Prohlížeč poslal neúplný odběr."],
+            endpoint: ["Prohlížeč poslal odběr, který neumíme použít."],
           });
           return;
         }

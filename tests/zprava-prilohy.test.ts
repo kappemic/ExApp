@@ -5,9 +5,9 @@
 import { EventEmitter } from "node:events";
 import type { Request } from "express";
 import { describe, expect, it } from "vitest";
+import { ctiSuroveTelo } from "../server/src/bff-sdilene";
 import { VALIDACE } from "../src/shared/api-types";
 import {
-  ctiSuroveTelo,
   hlavickaContentDisposition,
   jeKlicChatPrilohy,
   jeNahledObrazku,

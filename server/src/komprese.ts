@@ -59,6 +59,8 @@ export function vyberKodovani(acceptEncoding: string | undefined): KodovaniKompr
 export function jdeKomprimovat(contentType: string, contentEncoding: string | undefined): boolean {
   if (contentEncoding !== undefined && contentEncoding !== "") return false;
   const typ = contentType.split(";")[0]?.trim() ?? "";
+  // Live events must reach the client at once, a compressor would hold them.
+  if (typ.toLowerCase() === "text/event-stream") return false;
   return KOMPRIMOVATELNE.test(typ);
 }
 
@@ -95,7 +97,8 @@ export function kompreseOdpovedi(req: Request, res: Response, next: NextFunction
   let cekaKonec: (() => void) | undefined;
 
   function lze(): boolean {
-    if (res.statusCode === 204 || res.statusCode === 304) return false;
+    // Headers already sent (flushHeaders) can no longer announce an encoding.
+    if (res.headersSent || res.statusCode === 204 || res.statusCode === 304) return false;
     const encoding = res.getHeader("Content-Encoding");
     const uz = encoding === undefined ? undefined : String(encoding);
     return jdeKomprimovat(String(res.getHeader("Content-Type") ?? ""), uz);
@@ -163,7 +166,7 @@ export function kompreseOdpovedi(req: Request, res: Response, next: NextFunction
     if (!rozhodnuto) {
       fronta.push(buf);
       velikost += buf.length;
-      if (velikost < PRAH_BAJTU) {
+      if (velikost < PRAH_BAJTU && lze()) {
         hotovo?.();
         return true;
       }

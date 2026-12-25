@@ -473,6 +473,9 @@ export function sestavStravaCallbackRedirect(
 /** Normalizovaný návrh aktivity pro `GET /api/strava/neparovane`. */
 export type StravaAktivita = NeparovanaAktivita;
 
+/** Jedna aktivita podle id. */
+const STRAVA_AKTIVITA_URL = "https://www.strava.com/api/v3/activities" as const;
+
 /** Strava athlete endpoint (seznam aktivit přihlášeného atleta). */
 const STRAVA_AKTIVITY_URL =
   "https://www.strava.com/api/v3/athlete/activities" as const;
@@ -722,6 +725,29 @@ export async function nactiStravaAktivity(
     if (vysledek.length >= limit) break;
   }
   return vysledek;
+}
+
+/** Jedna aktivita podle id (`GET /activities/:id`); null = Strava ji nezná nebo není moje. */
+export async function nactiStravaAktivitu(
+  accessToken: string,
+  id: string,
+): Promise<StravaAktivita | null> {
+  if (jeMock()) return MOCK_NEPAROVANE_AKTIVITY.find((aktivita) => aktivita.id === id) ?? null;
+  let odpoved: Response;
+  try {
+    odpoved = await fetchSeTimeoutem(`${STRAVA_AKTIVITA_URL}/${encodeURIComponent(id)}`, {
+      headers: { Authorization: `Bearer ${accessToken}`, Accept: "application/json" },
+    });
+  } catch {
+    throw new StravaNedostupnaChyba();
+  }
+  if (odpoved.status === 404) return null;
+  if (!odpoved.ok) throw new StravaNedostupnaChyba();
+  try {
+    return normalizujStravaAktivitu(await odpoved.json());
+  } catch {
+    return null;
+  }
 }
 
 /**

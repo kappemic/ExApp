@@ -29,7 +29,7 @@ import {
 } from "./r2-fotky";
 import { maBezpecneRozmery, OBRAZEK_PRILIS_VELKY } from "./obrazek-nahled";
 import { jePdf, FOTKA_NAHRANI_MAX_BAJTU, PDF_MAX_BAJTU, textyZPdf, textZFotky } from "./zpevnik-import";
-import { ctiSuroveTelo } from "./zprava-prilohy";
+import { ctiSuroveTelo, jeUnikatniKolize } from "./bff-sdilene";
 import {
   hlaskyVstupu,
   jeKolizeVydane,
@@ -72,17 +72,6 @@ function ucetZ(req: Request): UcetZpevniku {
 
 function jeUuid(hodnota: string): boolean {
   return UUID.test(hodnota);
-}
-
-function jeUnikatniKolize(chyba: unknown): boolean {
-  if (typeof chyba !== "object" || chyba === null) return false;
-  const zaznam = chyba as { code?: unknown; cause?: unknown };
-  if (zaznam.code === "23505") return true;
-  const pricina: unknown = zaznam.cause;
-  if (typeof pricina === "object" && pricina !== null) {
-    return (pricina as { code?: unknown }).code === "23505";
-  }
-  return false;
 }
 
 function problemZ(hodnota: string | null): ProblemPisne | null {

@@ -141,7 +141,7 @@ export const ALBUM_FOTEK_NAJEDNOU = 500;
  * gigabytes per request. One full-size photo is 8 MB; a batch of smaller
  * files can share this cap. Larger picks go one file per request.
  */
-export const ALBUM_NAHRANI_MAX_BAJTU = 32 * FOTKA_MAX_BAJTU + 256 * 1024;
+export const ALBUM_NAHRANI_MAX_BAJTU = 4 * FOTKA_MAX_BAJTU + 256 * 1024;
 
 export function verejnaUrlFotky(publicBaseUrl: string, klic: string): string {
   return `${publicBaseUrl.replace(/\/+$/, "")}/${klic}`;

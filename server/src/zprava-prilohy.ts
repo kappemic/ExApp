@@ -24,6 +24,7 @@ import {
   type ApiZpravaPriloha,
 } from "../../src/shared/api-types";
 import type { NovaAnketa } from "../../src/shared/api-typy/anketa";
+import { ctiSuroveTelo } from "./bff-sdilene";
 import { ulozAnketu } from "./ankety";
 import type { Db } from "./db";
 import { posliObrazek } from "./obrazek-nahled";
@@ -318,25 +319,6 @@ export function rozdelPrilohyMultipart(
     soubory,
     pole: { channel: channel.trim(), partnerId: partnerId.trim(), odpovedNaId: odpovedNaId.trim() },
   };
-}
-
-/** Same raw-body cap as photo upload. Stops reading once `maxBajtu` is passed. */
-export function ctiSuroveTelo(req: Request, maxBajtu: number): Promise<Buffer> {
-  return new Promise((resolve, reject) => {
-    const kusy: Buffer[] = [];
-    let nacteno = 0;
-    req.on("data", (dil: Buffer) => {
-      nacteno += dil.length;
-      if (nacteno > maxBajtu) {
-        reject(new Error("velikost"));
-        req.destroy();
-        return;
-      }
-      kusy.push(dil);
-    });
-    req.on("end", () => resolve(Buffer.concat(kusy)));
-    req.on("error", () => reject(new Error("cteni")));
-  });
 }
 
 function jeMultipart(req: Request): boolean {

@@ -74,6 +74,7 @@ import {
 } from "./validace";
 import {
   smiPokusOUcet,
+  type AkceUctu,
 } from "./prihlaseni-limit";
 import { smiUpravitProfil } from "./profil-limit";
 import {
@@ -115,8 +116,14 @@ export async function smazExpirovaneKody(): Promise<void> {
 }
 
 export function registrujUcty(app: Express): void {
-  function odmitniKdyzMocPokusu(req: Request, res: Response): boolean {
-    if (smiPokusOUcet(ctiIpZRequestu(req))) return false;
+  /** Counts by IP, or by `kdo` when the limit belongs to an account. */
+  function odmitniKdyzMocPokusu(
+    req: Request,
+    res: Response,
+    akce: AkceUctu,
+    kdo: string = ctiIpZRequestu(req),
+  ): boolean {
+    if (smiPokusOUcet(kdo, Date.now(), akce)) return false;
     posliChybu(res, "MOC_POZADAVKU", "Pokusů je moc. Počkej chvíli a zkus to znovu.");
     return true;
   }
@@ -180,6 +187,7 @@ export function registrujUcty(app: Express): void {
           posliChybu(res, "ZAKAZANO", "Kód s vyšší rolí než člen smí vytvořit jen hlavní admin.");
           return;
         }
+        if (odmitniKdyzMocPokusu(req, res, "novyKod", id)) return;
         void vytvorKod(res, id, role);
       });
     })();
@@ -237,7 +245,7 @@ export function registrujUcty(app: Express): void {
 
   app.post("/api/kody/overit", (req: Request, res: Response) => {
     void (async (): Promise<void> => {
-      if (odmitniKdyzMocPokusu(req, res)) return;
+      if (odmitniKdyzMocPokusu(req, res, "kod")) return;
       const overeni = validujOvereniKodu(req.body as unknown);
       if (!overeni.uspech || overeni.data === null) {
         posliChybu(res, "VALIDATION_ERROR", "Zkontroluj zvýrazněná pole.", overeni.chybyPoli);
@@ -282,7 +290,7 @@ export function registrujUcty(app: Express): void {
 
   app.post("/api/register", (req: Request, res: Response) => {
     void (async (): Promise<void> => {
-      if (odmitniKdyzMocPokusu(req, res)) return;
+      if (odmitniKdyzMocPokusu(req, res, "registrace")) return;
       const overeni = validujRegistraci(req.body as unknown);
       if (!overeni.uspech || overeni.data === null) {
         posliChybu(res, "VALIDATION_ERROR", "Zkontroluj zvýrazněná pole.", overeni.chybyPoli);
@@ -374,12 +382,13 @@ export function registrujUcty(app: Express): void {
 
   app.post("/api/login", (req: Request, res: Response) => {
     void (async (): Promise<void> => {
-      if (odmitniKdyzMocPokusu(req, res)) return;
+      if (odmitniKdyzMocPokusu(req, res, "prihlaseni")) return;
       const overeni = validujPrihlaseni(req.body as unknown);
       if (!overeni.uspech || overeni.data === null) {
         posliChybu(res, "VALIDATION_ERROR", "Zkontroluj zvýrazněná pole.", overeni.chybyPoli);
         return;
       }
+      if (odmitniKdyzMocPokusu(req, res, "email", overeni.data.email)) return;
       try {
         const db = getDb();
         const nalezeni = await db
@@ -707,10 +716,10 @@ export function registrujUcty(app: Express): void {
     })();
   });
 
-  /* GET /api/users/:id/avatar — public bytes. The bucket is private, so   */
-  /* the browser loads this stream (same idea as expedition photos).       */
+  /* GET /api/users/:id/avatar — signed-in accounts only. The bucket is    */
+  /* private, so the browser loads this stream (like expedition photos).   */
   app.get("/api/users/:id/avatar", (req: Request, res: Response) => {
-    void (async (): Promise<void> => {
+    void vyzadujPrihlaseni(req, res, () => void (async (): Promise<void> => {
       const id = typeof req.params.id === "string" ? req.params.id : "";
       if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) {
         posliChybu(res, "NENALEZENO", "Avatar nenalezen.");
@@ -736,6 +745,6 @@ export function registrujUcty(app: Express): void {
       } catch {
         if (!res.headersSent) vnitrniChyba(res);
       }
-    })();
+    })());
   });
 }

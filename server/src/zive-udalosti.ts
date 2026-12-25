@@ -65,7 +65,12 @@ export function registrujZiveUdalosti(app: Express): void {
 
       let zavreno = false;
       const ping = setInterval(() => {
-        res.write(": ping\n\n");
+        // An error in a timer would take down the whole process.
+        try {
+          res.write(": ping\n\n");
+        } catch {
+          posluchac.zavri();
+        }
       }, PING_MS);
       ping.unref();
       const posluchac: Posluchac = {

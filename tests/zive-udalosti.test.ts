@@ -41,7 +41,10 @@ describe("SSE stream over HTTP", () => {
     }));
     const express = (await import("express")).default;
     const { registrujZiveUdalosti, oznamZmenuKonverzace, pocetSpojeni } = await import("../server/src/zive-udalosti");
+    const { kompreseOdpovedi } = await import("../server/src/komprese");
     const app = express();
+    // Same order as server/src/index.ts: compression must not hold the stream back.
+    app.use(kompreseOdpovedi);
     registrujZiveUdalosti(app);
     const server = app.listen(0);
     const port = (server.address() as { port: number }).port;
@@ -51,7 +54,7 @@ describe("SSE stream over HTTP", () => {
     const zruseni = new AbortController();
     const otevri = async (id: string) => {
       const odpoved = await fetch(`http://127.0.0.1:${String(port)}/api/diskuze/zive`, {
-        headers: { "x-test-user": id },
+        headers: { "x-test-user": id, "accept-encoding": "br" },
         signal: zruseni.signal,
       });
       expect(odpoved.headers.get("content-type")).toContain("text/event-stream");
@@ -86,6 +89,11 @@ describe("SSE stream over HTTP", () => {
       expect(mujText).toContain("event: zmena");
       expect(mujText).toContain(JSON.stringify({ klic: soukromy }));
       expect(jehoText).not.toContain(soukromy);
+      // Past the 1024 byte compression threshold the stream must stay open.
+      for (let i = 0; i < 40; i += 1) oznamZmenuKonverzace("dulezite");
+      oznamZmenuKonverzace("posledni");
+      expect(await muj.cti('"posledni"')).toContain('"posledni"');
+      expect(pocetSpojeni()).toBe(2);
     } finally {
       zruseni.abort();
       server.closeAllConnections();

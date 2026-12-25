@@ -9,6 +9,7 @@ import {
   count,
   eq,
   inArray,
+  ne,
   type SQL,
 } from "drizzle-orm";
 import {
@@ -89,7 +90,8 @@ import {
   smiPoslatOznameni,
 } from "./oznameni-limit";
 import {
-  smazUlozisteVypravy,
+  smazKlice,
+  smazVypravu,
 } from "./r2-uklid";
 import {
   lzeDoplnitArchiv,
@@ -114,7 +116,6 @@ import {
 } from "./diskuze";
 import {
   nactiCestaSnimky,
-  smazSnimkyVypravy,
 } from "./cesta-snimky-routes";
 import {
   dochazkaKryjePrihlasky,
@@ -203,7 +204,7 @@ export function registrujVypravy(app: Express): void {
   /* Autoritativní zdroj: tabulka `expeditions`, řazeno datem.             */
   /* Bez query = vše bez `pagination`; s page/pageSize = stránka +         */
   /* `pagination`. Nikdy mocky ani snapshot — prázdná DB vrátí prázdné     */
-  /* pole (UI pak ukáže ExpeditionEmpty). Nevalidní řádek se přeskočí.     */
+  /* pole (UI pak ukáže prázdný stav). Nevalidní řádek se přeskočí.     */
   /* ------------------------------------------------------------------ */
 
   app.get("/api/expeditions", (req: Request, res: Response) => {
@@ -506,43 +507,41 @@ export function registrujVypravy(app: Express): void {
               vstup.nazev,
               randomBytes(4).toString("hex"),
             );
-            let radek: ExpeditionRow | undefined;
+            let zalozena: { radek: ExpeditionRow; pocet: number };
             try {
-              const vlozene = await db
-                .insert(expeditions)
-                .values({
-                  id,
-                  nazev: vstup.nazev,
-                  datum: vstup.datum,
-                  datumDo: vstup.datumDo,
-                  sraz: vstup.sraz,
-                  popis: vstup.popis,
-                  trasaOdkaz: vstup.trasaOdkaz,
-                  kapacitaCelkem: vstup.kapacitaCelkem,
-                  kapacitaPrihlaseno: 0,
-                  stav: stavPodleObsazenosti(vstup.kapacitaCelkem, 0),
-                  organizatorId: ucetId,
-                })
-                .returning();
-              radek = vlozene[0];
+              // The trip and its organiser's sign-up are saved together.
+              zalozena = await db.transaction(async (tx) => {
+                const [novy] = await tx
+                  .insert(expeditions)
+                  .values({
+                    id,
+                    nazev: vstup.nazev,
+                    datum: vstup.datum,
+                    datumDo: vstup.datumDo,
+                    sraz: vstup.sraz,
+                    popis: vstup.popis,
+                    trasaOdkaz: vstup.trasaOdkaz,
+                    kapacitaCelkem: vstup.kapacitaCelkem,
+                    kapacitaPrihlaseno: 0,
+                    stav: stavPodleObsazenosti(vstup.kapacitaCelkem, 0),
+                    organizatorId: ucetId,
+                  })
+                  .returning();
+                if (novy === undefined) throw new Error("prázdný returning");
+                // A new trip is empty, so the organiser always fits (capacity 0 means unlimited).
+                await tx.insert(participants).values({
+                  expeditionId: id,
+                  userId: ucetId,
+                  clenId: null,
+                  status: "prihlasen",
+                });
+                return { radek: novy, pocet: await synchronizujPocet(tx, id) };
+              });
             } catch (chyba) {
               if (jeUnikatniKolize(chyba)) continue;
               throw chyba;
             }
-            if (radek === undefined) throw new Error("prázdný returning");
-            // Creator is signed up immediately. Capacity 0 means unlimited.
-            const pocetPred = await spocitejUcastniky(db, id);
-            const vejdeSe =
-              vstup.kapacitaCelkem === 0 || pocetPred < vstup.kapacitaCelkem;
-            if (vejdeSe) {
-              await db.insert(participants).values({
-                expeditionId: id,
-                userId: ucetId,
-                clenId: null,
-                status: "prihlasen",
-              });
-            }
-            const pocet = await synchronizujPocet(db, id);
+            const { radek, pocet } = zalozena;
             const api = apiExpediceSPoctem(
               {
                 ...radek,
@@ -814,17 +813,13 @@ export function registrujVypravy(app: Express): void {
           const db = getDb();
           // Účastníci zmizí kaskádou s výpravou, push je potřebuje předem.
           const prihlaseni = await idPrihlasenych(id).catch(() => []);
-          await smazUlozisteVypravy(db, id);
-          await smazSnimkyVypravy(db, id);
-          const smazane = await db
-            .delete(expeditions)
-            .where(eq(expeditions.id, id))
-            .returning();
-          const smazana = smazane[0];
-          if (smazana === undefined) {
+          const smazano = await smazVypravu(db, id);
+          if (smazano === null) {
             posliChybu(res, "NENALEZENO", "Výprava nenalezena.");
             return;
           }
+          const smazana = smazano.vyprava;
+          void smazKlice(smazano.klice);
           const telo: SmazatExpediciResponse = { ok: true };
           res.json(telo);
           // Smazání výpravy, která ještě neproběhla, je pro členy zrušení.
@@ -1133,17 +1128,28 @@ export function registrujVypravy(app: Express): void {
             });
             return;
           }
-          for (const zaznam of overeni.data.dochazka) {
-            await db
-              .update(participants)
-              .set({ status: zaznam.status })
-              .where(eq(participants.id, zaznam.ucastnikId));
+          const { dochazka } = overeni.data;
+          // All or nothing: a trip must not close with half of the attendance saved.
+          const uzavreno = await db.transaction(async (tx) => {
+            const zmenene = await tx
+              .update(expeditions)
+              .set({ stav: "proběhlá" })
+              .where(and(eq(expeditions.id, id), ne(expeditions.stav, "proběhlá")))
+              .returning({ id: expeditions.id });
+            if (zmenene.length === 0) return false;
+            for (const zaznam of dochazka) {
+              await tx
+                .update(participants)
+                .set({ status: zaznam.status })
+                .where(eq(participants.id, zaznam.ucastnikId));
+            }
+            await synchronizujPocet(tx, id);
+            return true;
+          });
+          if (!uzavreno) {
+            posliChybu(res, "VYPRAVA_UZAVRENA", "Tahle výprava je už uzavřená.");
+            return;
           }
-          await db
-            .update(expeditions)
-            .set({ stav: "proběhlá" })
-            .where(eq(expeditions.id, id));
-          await synchronizujPocet(db, id);
           const detail = await nactiExpediciSDetailem(db, id);
           if (detail === null) {
             vnitrniChyba(res);

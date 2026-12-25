@@ -8,7 +8,7 @@ import { and, asc, eq, inArray } from "drizzle-orm";
 import { expediceCestaSnimky } from "../../drizzle/schema/expedice_cesta_snimky";
 import { expeditions } from "../../drizzle/schema/expeditions";
 import type { ApiCestaSnimek } from "../../src/shared/api-types";
-import { type AutentizovanyRequest, vyzadujSpravceVyprav } from "./auth";
+import { type AutentizovanyRequest, vyzadujPrihlaseni, vyzadujSpravceVyprav } from "./auth";
 import {
   chceNahled,
   maBezpecneRozmery,
@@ -18,7 +18,7 @@ import {
 } from "./obrazek-nahled";
 import { posliChybu } from "./chyby";
 import { getDb, type Db } from "./db";
-import { ctiSuroveTelo } from "./zprava-prilohy";
+import { ctiSuroveTelo } from "./bff-sdilene";
 import {
   CESTA_NAHRANI_MAX_BAJTU,
   CESTA_SNIMKU_NA_SMER,
@@ -79,23 +79,6 @@ export async function nactiCestaSnimky(
   return { cestaTam, cestaZpet };
 }
 
-/** Best-effort R2 delete before the expedition row (and these rows) go away. */
-export async function smazSnimkyVypravy(db: Db, expeditionId: string): Promise<void> {
-  const radky = await db
-    .select({ url: expediceCestaSnimky.url })
-    .from(expediceCestaSnimky)
-    .where(eq(expediceCestaSnimky.expeditionId, expeditionId));
-  const nastaveni = ctiR2Nastaveni(prostredi());
-  if (nastaveni === null) return;
-  await Promise.all(
-    radky.map(async (radek) => {
-      const klic = klicZVerejneUrl(radek.url, nastaveni.publicBaseUrl);
-      if (klic === null) return;
-      await smazObrazekR2Tise(nastaveni, klic);
-    }),
-  );
-}
-
 function hlaska(duvod: string): string {
   if (duvod === "velikost") return "Snímek může mít nejvýš 8 MB.";
   if (duvod === "format") return "Snímek musí být JPG, PNG nebo WebP.";
@@ -106,7 +89,7 @@ function hlaska(duvod: string): string {
 
 export function registrujCestaSnimky(app: Express): void {
   app.get("/api/expeditions/:id/cesta-snimky/:snimekId/soubor", (req: Request, res: Response) => {
-    void (async (): Promise<void> => {
+    void vyzadujPrihlaseni(req, res, () => void (async (): Promise<void> => {
       const id = ctiParam(req, "id");
       const snimekId = ctiParam(req, "snimekId");
       if (id.length === 0 || snimekId.length === 0) {
@@ -134,7 +117,7 @@ export function registrujCestaSnimky(app: Express): void {
       } catch {
         if (!res.headersSent) posliChybu(res, "VNITRNI_CHYBA", "Něco se pokazilo. Zkus to prosím později.");
       }
-    })();
+    })());
   });
 
   app.post("/api/expeditions/:id/cesta-snimky", (req: Request, res: Response) => {
@@ -283,13 +266,12 @@ export function registrujCestaSnimky(app: Express): void {
             posliChybu(res, "NENALEZENO", "Snímek nenalezen.");
             return;
           }
-          const nastaveni = ctiR2Nastaveni(prostredi());
-          if (nastaveni !== null) {
-            const klic = klicZVerejneUrl(radek.url, nastaveni.publicBaseUrl);
-            if (klic !== null) await smazObrazekR2Tise(nastaveni, klic);
-          }
           await db.delete(expediceCestaSnimky).where(eq(expediceCestaSnimky.id, radek.id));
           res.json({ ok: true });
+          // The file goes last: a failed row delete must not leave a broken picture.
+          const nastaveni = ctiR2Nastaveni(prostredi());
+          const klic = nastaveni === null ? null : klicZVerejneUrl(radek.url, nastaveni.publicBaseUrl);
+          if (nastaveni !== null && klic !== null) void smazObrazekR2Tise(nastaveni, klic);
         } catch {
           posliChybu(res, "VNITRNI_CHYBA", "Snímek se nepodařilo smazat. Zkus to znovu.");
         }

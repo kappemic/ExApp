@@ -128,6 +128,7 @@ export interface ApiUser {
  * - 409 EMAIL_OBSAZEN — e-mail obsazen; UZ_PRIHLASEN — duplicitní přihláška;
  *   KAPACITA_PLNA — výprava je plná; VYPRAVA_UZAVRENA — akce na proběhlé výpravě
  * - 410 KOD_EXPIROVANY — kód expiroval (vypršel čas 10 min)
+ * - 413 PRILIS_VELKE — tělo požadavku přesáhlo limit serveru
  * - 422 VALIDATION_ERROR — vstup neprošel validací na hranici
  * - 500 VNITRNI_CHYBA — neočekávaná chyba (bez interních detailů)
  * - 502 STRAVA_NEDOSTUPNA — Strava API je nedostupné (timeout / síť / 5xx)
@@ -152,6 +153,7 @@ export type ApiErrorCode =
   | "STRAVA_NENI_NASTAVENA"
   | "FOTKY_NEJSOU_NASTAVENE"
   | "MOC_POZADAVKU"
+  | "PRILIS_VELKE"
   | "PISEN_UZ_JE"
   | "PUSH_NENI_NASTAVENY"
   | "DISCORD_NENI_NASTAVENY"

@@ -130,6 +130,10 @@ app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
     posliChybu(res, "BAD_REQUEST", "Požadavek není platný JSON.");
     return;
   }
+  if (typeof err === "object" && err !== null && "type" in err && err.type === "entity.too.large") {
+    posliChybu(res, "PRILIS_VELKE", "Posíláš moc dat najednou. Zkus to zkrátit.");
+    return;
+  }
   posliChybu(res, "VNITRNI_CHYBA", "Něco se pokazilo. Zkus to prosím později.");
 });
 

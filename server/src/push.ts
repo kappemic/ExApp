@@ -32,6 +32,7 @@ import {
   type PushTelo,
 } from "./push-texty";
 
+import { jePushSluzba } from "./push-sluzby";
 import { textSeJmeny } from "./zminky-jmena";
 
 export type { PushTelo } from "./push-texty";
@@ -94,10 +95,13 @@ async function odesli(prijemci: readonly string[], telo: PushTelo): Promise<void
   }
   webpush.setVapidDetails(vapid.subject, vapid.publicKey, vapid.privateKey);
   const db = getDb();
-  const odbery = await db
-    .select()
-    .from(pushOdbery)
-    .where(inArray(pushOdbery.userId, [...prijemci]));
+  // Rows saved before the host check may hold any address.
+  const odbery = (
+    await db
+      .select()
+      .from(pushOdbery)
+      .where(inArray(pushOdbery.userId, [...prijemci]))
+  ).filter((odber) => jePushSluzba(odber.endpoint));
   await Promise.all(
     odbery.map(async (odber) => {
       try {
@@ -144,7 +148,7 @@ export async function posliZkousku(
     .select()
     .from(pushOdbery)
     .where(and(eq(pushOdbery.userId, userId), eq(pushOdbery.endpoint, endpoint)));
-  if (odber === undefined) return { ok: false, kod: null, duvod: null };
+  if (odber === undefined || !jePushSluzba(odber.endpoint)) return { ok: false, kod: null, duvod: null };
   const telo: PushTelo = {
     title: "Oznámení jsou zapnutá",
     body: "Takhle ti přijde zmínka nebo soukromá zpráva.",

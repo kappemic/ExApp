@@ -99,6 +99,6 @@ describe("push wiring", () => {
   });
 
   it("reads participants before the cascading delete", () => {
-    expect(vypravy.indexOf("idPrihlasenych(id)")).toBeLessThan(vypravy.indexOf(".delete(expeditions)"));
+    expect(vypravy.indexOf("idPrihlasenych(id)")).toBeLessThan(vypravy.indexOf("smazVypravu(db, id)"));
   });
 });

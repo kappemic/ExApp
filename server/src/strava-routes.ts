@@ -42,6 +42,7 @@ import {
   ctiStravaRedirectUri,
   jeRealneClientId,
   jeStravaNedostupnaChyba,
+  nactiStravaAktivitu,
   nactiVsechnyStravaAktivity,
   oznacSparovane,
   rozhodniOdpojeni,
@@ -396,11 +397,8 @@ export function registrujStravu(app: Express): void {
             );
             return;
           }
-          const aktivity = await nactiVsechnyStravaAktivity(token, 100, 3);
-          const navrh = aktivity.find(
-            (polozka) => polozka.id === (overeni.data?.activityId ?? ""),
-          );
-          if (navrh === undefined) {
+          const navrh = await nactiStravaAktivitu(token, overeni.data.activityId);
+          if (navrh === null) {
             posliChybu(res, "NENALEZENO", "Aktivita na Stravě nenalezena.");
             return;
           }
