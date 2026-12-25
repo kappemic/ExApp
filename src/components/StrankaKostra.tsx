@@ -18,7 +18,7 @@ export function KostraFotky({
 }): JSX.Element {
   return (
     <div role="status" aria-busy="true" aria-label={popisek}>
-      <div className="mb-3 flex items-center justify-between gap-3 rounded-lg border-2 border-inkoust/15 bg-white/60 px-3 py-2.5">
+      <div className="mb-3 flex items-center justify-between gap-3 rounded-lg border border-linka bg-white/60 px-3 py-2.5">
         <span className={`h-4 w-24 ${PULS}`} />
         <span className="flex gap-1.5">
           {mista(3).map((index) => (
@@ -47,7 +47,7 @@ export function KostraAlba({ pocet = 4 }: { pocet?: number }): JSX.Element {
   return (
     <div role="status" aria-busy="true" aria-label="Načítám alba" className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-2 xl:grid-cols-3">
       {mista(pocet).map((index) => (
-        <div key={index} className="overflow-hidden rounded-lg border-2 border-inkoust/15 bg-white/60 shadow-karta">
+        <div key={index} className="overflow-hidden rounded-lg border border-linka bg-white/60 shadow-karta">
           <div className={`aspect-[16/9] rounded-none ${PULS}`} />
           <div className="space-y-2 px-4 py-3">
             <span className={`block h-4 w-2/3 ${PULS}`} />
@@ -74,7 +74,7 @@ export function KostraRadky({
       {mista(pocet).map((index) => (
         <div
           key={index}
-          className="flex min-h-[64px] items-center gap-3 rounded-2xl border-2 border-inkoust/15 bg-white/60 px-3 py-2"
+          className="flex min-h-[64px] items-center gap-3 rounded-2xl border border-linka bg-white/60 px-3 py-2"
         >
           {sAvatarem ? <span className={`h-10 w-10 shrink-0 rounded-full ${PULS}`} /> : null}
           <span className="min-w-0 flex-1 space-y-2">
@@ -111,7 +111,7 @@ export function KostraTabulka({
   popisek: string;
 }): JSX.Element {
   return (
-    <div role="status" aria-busy="true" aria-label={popisek} className="mt-4 overflow-hidden rounded-lg border-2 border-inkoust/15 bg-white/70 lg:mt-0">
+    <div role="status" aria-busy="true" aria-label={popisek} className="mt-4 overflow-hidden rounded-lg border border-linka bg-white/70 lg:mt-0">
       <div className="flex gap-3 border-b border-inkoust/10 px-4 py-3">
         <span className={`h-3 w-12 ${PULS}`} />
         <span className={`h-3 w-24 ${PULS}`} />

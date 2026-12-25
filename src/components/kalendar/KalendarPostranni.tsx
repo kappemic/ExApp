@@ -193,7 +193,7 @@ export default function KalendarPostranni({
       {datum !== null ? (
         <section ref={denRef} aria-labelledby="kalendar-vybrany-den" className="flex min-w-0 flex-col gap-3.5">
           <div className="flex items-center gap-2">
-            <h2 id="kalendar-vybrany-den" className="text-[10.5px] font-bold uppercase tracking-[1.2px] text-ink-3">
+            <h2 id="kalendar-vybrany-den" className="font-sans text-[10.5px] font-bold uppercase tracking-[1.2px] text-ink-3">
               {nadpisDne(datum)}
             </h2>
             {pocet > 0 ? (

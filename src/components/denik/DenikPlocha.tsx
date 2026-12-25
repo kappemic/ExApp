@@ -5,8 +5,8 @@ import "../vypravy-nahled/nocturne.css";
 
 /**
  * Shell celé aplikace: proměnné žijí v `.nocturne` a tenký posuvník stránky
- * se zapíná jen na výpravách (`html.nahled-stranka`). Písma (Onest, Bricolage
- * Grotesque) jsou self-hosted a importují se v `main.tsx`.
+ * se zapíná jen na výpravách (`html.nahled-stranka`). Písma (Albert Sans, Big
+ * Shoulders Display) jsou self-hosted a importují se v `main.tsx`.
  */
 export default function DenikPlocha({
   children,

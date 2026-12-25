@@ -413,7 +413,7 @@ export default function StravaParovani({
       className="mt-4 rounded-2xl border border-linka bg-papir/60 p-4"
     >
       <div className="flex items-baseline justify-between gap-3">
-        <h3 className="text-[11px] font-bold uppercase tracking-[0.18em] text-inkoust/60">
+        <h3 className="font-sans text-[11px] font-bold uppercase tracking-[0.18em] text-inkoust/60">
           Strava párování
         </h3>
         {faze === "hotovo" && (
@@ -598,7 +598,7 @@ export default function StravaParovani({
       aria-label="Ruční zadání bez Stravy"
       className="mt-4 rounded-2xl bg-mlha/60 p-4 sm:p-5"
     >
-      <h3 className="text-[11px] font-bold uppercase tracking-[0.18em] text-inkoust/60">
+      <h3 className="font-sans text-[11px] font-bold uppercase tracking-[0.18em] text-inkoust/60">
         Bez Stravy: zapsat kilometry ručně
       </h3>
       <p className="mt-1 text-[13px] text-inkoust/70">
@@ -614,7 +614,7 @@ export default function StravaParovani({
             value={km}
             onChange={(e) => setKm(e.target.value)}
             placeholder="např. 12,5"
-            className="min-h-[44px] rounded-xl border-2 border-inkoust/30 bg-papir px-3 text-base font-normal"
+            className="min-h-[44px] rounded-xl border border-pole bg-papir px-3 text-base font-normal"
           />
         </label>
         <label className="flex flex-col gap-1 text-sm font-semibold">
@@ -625,7 +625,7 @@ export default function StravaParovani({
             value={prevyseni}
             onChange={(e) => setPrevyseni(e.target.value)}
             placeholder="např. 350"
-            className="min-h-[44px] rounded-xl border-2 border-inkoust/30 bg-papir px-3 text-base font-normal"
+            className="min-h-[44px] rounded-xl border border-pole bg-papir px-3 text-base font-normal"
           />
         </label>
       </div>

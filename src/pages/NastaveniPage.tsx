@@ -19,14 +19,16 @@ import {
   NAZVY_UROVNI,
   POLOZKY_OPRAVNENI,
   UROVNE_OPRAVNENI,
-  jeUrovenOpravneni,
   type DiscordNastaveni,
   type DiscordNastaveniResponse,
   type OpravneniNastaveni,
+  type KlicOpravneni,
   type SkupinaOpravneni,
+  type UrovenOpravneni,
   type UserListItem,
 } from "../shared/api-types";
 import { TLACITKO_PRIMARNI, TLACITKO_SEKUNDARNI } from "../components/ovladani";
+import SpodniSheet, { NADPIS_ODDILU_PANELU, PATICKA_SHEETU, TLACITKO_PATICKY_HLAVNI } from "../components/shell/SpodniSheet";
 
 /** Pevná pravidla, která se nenastavují (hlídají je guardy na serveru). */
 const PEVNA_PRAVIDLA: ReadonlyArray<{ popisek: string; hodnota: string }> = [
@@ -37,20 +39,47 @@ const PEVNA_PRAVIDLA: ReadonlyArray<{ popisek: string; hodnota: string }> = [
 
 const SKUPINY: readonly SkupinaOpravneni[] = ["kontakty", "sekce", "akce"];
 
-const POLE_VYBERU =
-  "h-11 w-full shrink-0 rounded-[10px] border border-pole bg-povrch px-3 text-base text-inkoust focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-smrk disabled:opacity-60 min-[90rem]:h-[34px] min-[90rem]:w-[190px] min-[90rem]:text-xs min-[90rem]:font-medium";
-
 function stejnaOpravneni(a: OpravneniNastaveni, b: OpravneniNastaveni): boolean {
   return KLICE_OPRAVNENI.every((klic) => a[klic] === b[klic]);
 }
 
-const DISCORD: ReadonlyArray<{ id: keyof DiscordNastaveni; nazev: string; popis: string }> = [
-  { id: "novaVyprava", nazev: "Nová výprava", popis: "Při založení výpravy, s termínem, srazem a odkazem." },
-  { id: "zmenaVypravy", nazev: "Změna výpravy", popis: "Když se změní název, termín nebo sraz." },
-  { id: "zrusenaVyprava", nazev: "Zrušená výprava", popis: "Když se smaže výprava, která ještě neproběhla." },
-  { id: "oznameni", nazev: "Oznámení", popis: "Ruční zpráva od správce výprav." },
-  { id: "dulezite", nazev: "Důležité v chatu", popis: "Každá zpráva z kanálu Důležité, s autorem." },
+const DISCORD: ReadonlyArray<{ id: keyof DiscordNastaveni; nazev: string }> = [
+  { id: "novaVyprava", nazev: "Nová výprava" },
+  { id: "zmenaVypravy", nazev: "Změna výpravy" },
+  { id: "zrusenaVyprava", nazev: "Zrušená výprava" },
+  { id: "oznameni", nazev: "Oznámení" },
+  { id: "dulezite", nazev: "Důležité v chatu" },
 ];
+
+/** Krátký název úrovně v řádku seznamu. */
+const HODNOTA_UROVNE: Record<UrovenOpravneni, string> = {
+  clen: "Každý člen",
+  aktivni: "Aktivní a výš",
+  rada: "Rada a vedení",
+  admin: "Jen admin",
+};
+
+/** Kdo na dané úrovni věc uvidí: vysvětlení ve výběru úrovně. */
+const KDO_UVIDI: Record<UrovenOpravneni, string> = {
+  clen: "Všichni členové klubu",
+  aktivni: "Aktivní členové, rada a admini",
+  rada: "Jen rada, vedení a admini",
+  admin: "Jen admini",
+};
+
+/** Karta seznamu: povrch, vlasová linka kolem i mezi řádky. */
+const KARTA =
+  "m-0 list-none divide-y divide-linka overflow-hidden rounded-[14px] border border-linka bg-povrch p-0 shadow-jemny";
+
+/** Řádek seznamu: 46 px, název vlevo, hodnota vpravo. */
+const RADEK = "flex min-h-[46px] w-full items-center gap-2.5 px-3.5 text-left text-sm";
+
+const NADPIS_SEKCE = "font-display text-[17px] font-bold tracking-[-0.3px] text-inkoust";
+
+const POPIS_SEKCE = "mt-1 text-[12.5px] leading-[1.4] text-mech";
+
+/** Nadpis skupiny nad kartou. */
+const NADPIS_SKUPINY = `mx-1 mb-1.5 mt-4 font-sans ${NADPIS_ODDILU_PANELU}`;
 
 const TON_STAVU = {
   ok: "bg-smrk",
@@ -77,6 +106,7 @@ export default function NastaveniPage(): JSX.Element {
   const [testuje, setTestuje] = useState(false);
   const [testHlaska, setTestHlaska] = useState<string | null>(null);
   const [spravci, setSpravci] = useState<UserListItem[]>([]);
+  const [upravovany, setUpravovany] = useState<KlicOpravneni | null>(null);
 
   // Ze serveru přišlo nové nastavení: převzít ho, pokud uživatel nic nerozpracoval.
   const [puvodniOpravneni, setPuvodniOpravneni] = useState<OpravneniNastaveni>(nastaveniOpravneni);
@@ -165,134 +195,172 @@ export default function NastaveniPage(): JSX.Element {
   }
 
   const stav = discordStav === null ? null : popisStavuDiscordu(discordStav.webhook, discordStav.posledniOdeslani);
+  const lzeUlozit = !(uklada || (discord === null && !zmenenaOpravneni));
+  const upravovanaPolozka = POLOZKY_OPRAVNENI.find((polozka) => polozka.klic === upravovany) ?? null;
+
+  const hlaskaUlozeni =
+    hlaska !== null ? (
+      <p role="status" className="text-[13px] text-mech">
+        {hlaska}
+      </p>
+    ) : null;
 
   return (
-    <main className="mx-auto w-full max-w-[46rem] px-5 pb-6 pt-4 sm:px-6 sm:pt-8 min-[90rem]:max-w-none min-[90rem]:px-10 min-[90rem]:pb-14 min-[90rem]:pt-11">
+    <main className="mx-auto w-full max-w-[46rem] px-4 pb-8 pt-3 sm:px-6 sm:pt-8 min-[90rem]:max-w-none min-[90rem]:px-10 min-[90rem]:pb-14 min-[90rem]:pt-9">
       <HlavickaZpet zpet="/vice" zpetPopisek="Zpět na Více" titulek="Nastavení" className="min-[90rem]:hidden" />
       <ZpetPocitac zpet="/vypravy" popisek="Zpět" />
-      <div className="hidden items-end justify-between min-[90rem]:flex">
-        <h1 className="font-display text-[46px] font-bold leading-[45px] tracking-[-1.4px] text-inkoust">Nastavení</h1>
+      <div className="hidden items-end justify-between gap-6 min-[90rem]:flex">
+        <div>
+          <h1 className="font-display text-[40px] font-bold leading-none tracking-[-1.2px] text-inkoust">Nastavení</h1>
+          <p className="mt-2 text-[13.5px] text-mech">Kdo co v aplikaci vidí a smí a co klub posílá na Discord.</p>
+        </div>
         {jeAdmin ? (
-          <button type="submit" form="nastaveni-form" disabled={uklada || (discord === null && !zmenenaOpravneni)} className={TLACITKO_PRIMARNI}>
-            <Ikona nazev="check" className="size-4" />
-            {uklada ? "Ukládám…" : "Uložit změny"}
-          </button>
+          <div className="flex items-center gap-4">
+            {hlaskaUlozeni}
+            <button type="submit" form="nastaveni-form" disabled={!lzeUlozit} className={`${TLACITKO_PRIMARNI} !h-11`}>
+              <Ikona nazev="check" className="size-4" />
+              {uklada ? "Ukládám…" : "Uložit změny"}
+            </button>
+          </div>
         ) : null}
       </div>
 
       <form
         id="nastaveni-form"
-        className="mt-5 flex flex-col gap-5 min-[90rem]:mt-8 min-[90rem]:grid min-[90rem]:grid-cols-[minmax(0,1fr)_340px] min-[90rem]:items-start min-[90rem]:gap-7"
+        className="mt-3 grid grid-cols-1 gap-6 min-[90rem]:mt-7 min-[90rem]:grid-cols-[minmax(0,1fr)_380px] min-[90rem]:items-start min-[90rem]:gap-7"
         onSubmit={naUlozit}
       >
-        <div className="flex min-w-0 flex-col gap-5">
-          <section aria-labelledby="nastaveni-opravneni" className="flex flex-col gap-5 min-[90rem]:gap-4 min-[90rem]:rounded-2xl min-[90rem]:border min-[90rem]:border-linka min-[90rem]:bg-povrch min-[90rem]:p-5 min-[90rem]:shadow-denik">
-            <h2 id="nastaveni-opravneni" className="font-display text-lg font-bold text-inkoust min-[90rem]:text-[17px] min-[90rem]:tracking-[-0.3px]">
-              Oprávnění
-            </h2>
-            <p className="-mt-2 text-[13px] text-mech min-[90rem]:-mt-1 min-[90rem]:text-xs">
-              {jeHlavniAdmin
-                ? "Vyber, od které úrovně člen danou věc vidí nebo smí. Admin smí vždy všechno a svoje kontakty vidí každý."
-                : "Nastavuje hlavní admin. Admin smí vždy všechno."}
-            </p>
-            {SKUPINY.map((skupina) => (
-              <fieldset key={skupina} className="m-0 flex min-w-0 flex-col gap-2 border-0 p-0">
-                <legend className="mb-2 p-0 text-[12px] font-semibold uppercase tracking-[0.06em] text-ink-3">
+        <section aria-labelledby="nastaveni-opravneni" className="min-w-0">
+          <h2 id="nastaveni-opravneni" className={NADPIS_SEKCE}>
+            Oprávnění
+          </h2>
+          <p className={POPIS_SEKCE}>
+            {jeHlavniAdmin
+              ? "Od které úrovně člen věc vidí nebo smí. Admin smí vždy všechno."
+              : "Nastavuje hlavní admin. Admin smí vždy všechno."}
+          </p>
+
+          {SKUPINY.map((skupina) => {
+            const idSkupiny = `nastaveni-skupina-${skupina}`;
+            return (
+              <div key={skupina}>
+                <h3 id={idSkupiny} className={NADPIS_SKUPINY}>
                   {NAZVY_SKUPIN[skupina]}
-                </legend>
-                <ul className="m-0 list-none divide-y divide-linka overflow-hidden rounded-2xl border border-linka bg-povrch p-0 shadow-jemny min-[90rem]:rounded-xl min-[90rem]:shadow-none">
+                </h3>
+                <ul aria-labelledby={idSkupiny} className={KARTA}>
                   {POLOZKY_OPRAVNENI.filter((polozka) => polozka.skupina === skupina).map((polozka) => {
-                    const idPole = `opravneni-${polozka.klic}`;
-                    return (
-                      <li
-                        key={polozka.klic}
-                        className="flex flex-col gap-2 p-3.5 min-[90rem]:flex-row min-[90rem]:items-center min-[90rem]:justify-between min-[90rem]:gap-4 min-[90rem]:px-4 min-[90rem]:py-2.5"
-                      >
-                        <span className="flex min-w-0 flex-col gap-0.5">
-                          <label htmlFor={jeHlavniAdmin ? idPole : undefined} className="text-sm font-semibold text-inkoust min-[90rem]:text-[13px]">
-                            {polozka.nazev}
-                          </label>
-                          <span className="text-[12.5px] text-mech min-[90rem]:text-[11.5px] min-[90rem]:text-ink-3">{polozka.popis}</span>
+                    const hodnota = (jeHlavniAdmin ? opravneni : nastaveniOpravneni)[polozka.klic];
+                    const zmeneno = jeHlavniAdmin && hodnota !== nastaveniOpravneni[polozka.klic];
+                    const vnitrek = (
+                      <>
+                        <span className="min-w-0 flex-1 truncate font-semibold text-inkoust">{polozka.nazev}</span>
+                        <span className={`shrink-0 text-[13px] ${zmeneno ? "font-semibold text-smrk" : "text-mech"}`}>
+                          {HODNOTA_UROVNE[hodnota]}
                         </span>
+                      </>
+                    );
+                    return (
+                      <li key={polozka.klic}>
                         {jeHlavniAdmin ? (
-                          <select
-                            id={idPole}
-                            value={opravneni[polozka.klic]}
+                          <button
+                            type="button"
+                            aria-haspopup="dialog"
                             disabled={uklada}
-                            onChange={(event) => {
-                              const hodnota = event.target.value;
-                              if (!jeUrovenOpravneni(hodnota)) return;
-                              setOpravneni((pred) => ({ ...pred, [polozka.klic]: hodnota }));
-                            }}
-                            className={POLE_VYBERU}
+                            onClick={() => setUpravovany(polozka.klic)}
+                            className={`${RADEK} nahled-press bez-prejeti touch-manipulation focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-smrk disabled:opacity-60 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-mlha/50`}
                           >
-                            {UROVNE_OPRAVNENI.map((uroven) => (
-                              <option key={uroven} value={uroven}>
-                                {NAZVY_UROVNI[uroven]}
-                              </option>
-                            ))}
-                          </select>
+                            {vnitrek}
+                            <Ikona nazev="chevron-right" className="size-4 shrink-0 text-ink-4" />
+                          </button>
                         ) : (
-                          <span className="text-[13px] text-mech min-[90rem]:inline-flex min-[90rem]:h-[34px] min-[90rem]:shrink-0 min-[90rem]:items-center min-[90rem]:rounded-[9px] min-[90rem]:bg-povrch-2 min-[90rem]:px-[11px] min-[90rem]:text-xs min-[90rem]:font-medium min-[90rem]:text-inkoust">
-                            {NAZVY_UROVNI[nastaveniOpravneni[polozka.klic]]}
-                          </span>
+                          <div className={RADEK}>{vnitrek}</div>
                         )}
                       </li>
                     );
                   })}
                 </ul>
-              </fieldset>
+              </div>
+            );
+          })}
+
+          <h3 id="nastaveni-pevne" className={NADPIS_SKUPINY}>
+            Pevně dané
+          </h3>
+          <ul aria-labelledby="nastaveni-pevne" className={KARTA}>
+            {PEVNA_PRAVIDLA.map((polozka) => (
+              <li key={polozka.popisek} className={RADEK}>
+                <span className="min-w-0 flex-1 font-medium text-inkoust">{polozka.popisek}</span>
+                <span className="inline-flex shrink-0 items-center gap-1.5 text-[12.5px] text-ink-3">
+                  <Ikona nazev="lock" className="size-3.5" />
+                  {polozka.hodnota}
+                </span>
+              </li>
             ))}
-            <ul className="m-0 list-none divide-y divide-linka overflow-hidden rounded-2xl border border-linka bg-povrch p-0 shadow-jemny min-[90rem]:rounded-xl min-[90rem]:shadow-none">
-              {PEVNA_PRAVIDLA.map((polozka) => (
-                <li key={polozka.popisek} className="flex items-center justify-between gap-4 p-3.5 min-[90rem]:px-4 min-[90rem]:py-2.5">
-                  <span className="text-sm font-semibold text-inkoust min-[90rem]:text-[13px]">{polozka.popisek}</span>
-                  <span className="inline-flex items-center gap-1.5 text-[13px] text-mech min-[90rem]:text-xs">
-                    <Ikona nazev="lock" className="size-3.5" />
-                    {polozka.hodnota}
-                  </span>
-                </li>
-              ))}
-            </ul>
-            {opravneniChyba !== null ? (
-              <p role="alert" className="text-[13px] font-semibold text-red-800">{opravneniChyba}</p>
-            ) : null}
-          </section>
+          </ul>
+          {opravneniChyba !== null ? (
+            <p role="alert" className="mt-3 text-[13px] font-semibold text-red-800">{opravneniChyba}</p>
+          ) : null}
+        </section>
+
+        {/* Telefon: Discord pod oprávněními, Přístup až za tlačítkem Uložit. Počítač: oba v pravém sloupci. */}
+        <div className="contents min-[90rem]:flex min-[90rem]:flex-col min-[90rem]:gap-6">
+          {spravci.length > 0 ? (
+            <section
+              aria-labelledby="nastaveni-pristup"
+              className="order-last rounded-[14px] border border-linka bg-povrch p-4 shadow-jemny min-[90rem]:order-none"
+            >
+              <h2 id="nastaveni-pristup" className={NADPIS_SEKCE}>
+                Přístup
+              </h2>
+              <p className={POPIS_SEKCE}>Kdo smí do správy klubu.</p>
+              <ul className="m-0 mt-3 flex list-none flex-col gap-2.5 p-0">
+                {spravci.map((clen) => (
+                  <li key={clen.id} className="flex items-center gap-2.5">
+                    <AvatarKruh jmeno={clen.jmeno} url={clen.avatarUrl} ton={clen.id === user?.id ? "moje" : "cizi"} velikost={28} />
+                    <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-inkoust">{clen.jmeno}</span>
+                    <span
+                      className={`shrink-0 rounded-full px-2 py-[3px] text-[10.5px] font-semibold ${
+                        clen.isSuperadmin === true ? "bg-okr-100 text-okr" : "bg-povrch-2 text-ink-3"
+                      }`}
+                    >
+                      {clen.isSuperadmin === true ? "hlavní admin" : "admin"}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
 
           {jeAdmin ? (
-            <section aria-labelledby="nastaveni-discord" className="flex flex-col gap-3 min-[90rem]:gap-0 min-[90rem]:overflow-hidden min-[90rem]:rounded-2xl min-[90rem]:border min-[90rem]:border-linka min-[90rem]:bg-povrch min-[90rem]:shadow-denik">
-              <div className="flex items-center justify-between min-[90rem]:border-b min-[90rem]:border-linka min-[90rem]:px-5 min-[90rem]:py-4">
-                <h2 id="nastaveni-discord" className="font-display text-lg font-bold text-inkoust min-[90rem]:text-[17px] min-[90rem]:tracking-[-0.3px]">
+            <section aria-labelledby="nastaveni-discord" className="min-w-0">
+              <div className="flex items-center justify-between gap-3">
+                <h2 id="nastaveni-discord" className={NADPIS_SEKCE}>
                   Discord
                 </h2>
                 <Link
                   to="/oznameni"
-                  className="inline-flex min-h-11 items-center gap-1.5 text-[13px] font-semibold text-smrk underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-smrk"
+                  className="inline-flex min-h-11 items-center gap-1.5 text-[12.5px] font-semibold text-smrk underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-smrk"
                 >
                   <Ikona nazev="megaphone" className="size-4" />
                   Napsat oznámení
                 </Link>
               </div>
-
-              <div className="overflow-hidden rounded-2xl border border-linka bg-povrch shadow-jemny min-[90rem]:rounded-none min-[90rem]:border-0 min-[90rem]:shadow-none">
+              <div className="mt-1 overflow-hidden rounded-[14px] border border-linka bg-povrch shadow-jemny">
                 {stav !== null ? (
-                  <p role="status" className="flex items-start gap-2.5 border-b border-linka px-4 py-3 text-[13px] text-mech min-[90rem]:px-5">
-                    <span aria-hidden="true" className={`mt-[5px] size-2 shrink-0 rounded-full ${TON_STAVU[stav.ton]}`} />
+                  <p role="status" className="flex items-start gap-2 border-b border-linka bg-zahlavi px-3.5 py-2.5 text-[12.5px] text-mech">
+                    <span aria-hidden="true" className={`mt-[5px] size-[7px] shrink-0 rounded-full ${TON_STAVU[stav.ton]}`} />
                     {stav.text}
                   </p>
                 ) : null}
                 {discordChyba !== null ? (
-                  <p role="alert" className="px-4 py-3 text-[13px] font-semibold text-red-800 min-[90rem]:px-5">{discordChyba}</p>
+                  <p role="alert" className="px-3.5 py-3 text-[13px] font-semibold text-red-800">{discordChyba}</p>
                 ) : discord === null ? (
-                  <p className="px-4 py-3 text-[13px] text-mech min-[90rem]:px-5">Načítám…</p>
+                  <p className="px-3.5 py-3 text-[13px] text-mech">Načítám…</p>
                 ) : (
                   <ul className="m-0 list-none divide-y divide-linka p-0">
                     {DISCORD.map((polozka) => (
-                      <li key={polozka.id} className="flex items-center gap-4 px-4 py-1 min-[90rem]:px-5">
-                        <span className="flex min-w-0 flex-1 flex-col gap-0.5 py-[11px]">
-                          <span className="text-[14.5px] font-semibold text-inkoust min-[90rem]:text-[13.5px]">{polozka.nazev}</span>
-                          <span className="text-[12.5px] text-mech min-[90rem]:text-[11.5px] min-[90rem]:text-ink-3">{polozka.popis}</span>
-                        </span>
+                      <li key={polozka.id} className={RADEK}>
+                        <span className="min-w-0 flex-1 font-medium text-inkoust">{polozka.nazev}</span>
                         <Prepinac
                           zapnuto={discord[polozka.id]}
                           disabled={uklada}
@@ -303,23 +371,22 @@ export default function NastaveniPage(): JSX.Element {
                     ))}
                   </ul>
                 )}
-                <div className="flex flex-col gap-2 border-t border-linka bg-zahlavi px-4 py-3.5 min-[90rem]:flex-row min-[90rem]:items-center min-[90rem]:justify-between min-[90rem]:px-5">
-                  <p className="flex items-center gap-2 text-[12px] text-ink-3">
-                    <Ikona nazev="lock" className="size-3.5" />
-                    Webhook je uložený jen na serveru.
+                <div className="flex items-center justify-between gap-3 border-t border-linka bg-zahlavi py-1.5 pl-3.5 pr-1.5">
+                  <p className="flex min-w-0 items-center gap-1.5 text-[12px] text-ink-3">
+                    <Ikona nazev="lock" className="size-3.5 shrink-0" />
+                    Webhook je jen na serveru
                   </p>
                   <button
                     type="button"
                     onClick={naZkusebniZpravu}
                     disabled={testuje || discordStav?.webhook !== "nastaveny"}
-                    className={`${TLACITKO_SEKUNDARNI} !h-11 text-[13px]`}
+                    className={`${TLACITKO_SEKUNDARNI} !h-11 !px-3 text-[12.5px]`}
                   >
-                    <Ikona nazev="send" className="size-4" />
-                    {testuje ? "Posílám…" : "Poslat zkušební zprávu"}
+                    {testuje ? "Posílám…" : "Zkušební zpráva"}
                   </button>
                 </div>
                 {testHlaska !== null ? (
-                  <p role="status" className="border-t border-linka px-4 py-3 text-[13px] text-mech min-[90rem]:px-5">
+                  <p role="status" className="border-t border-linka px-3.5 py-2.5 text-[12.5px] text-mech">
                     {testHlaska}
                   </p>
                 ) : null}
@@ -328,46 +395,63 @@ export default function NastaveniPage(): JSX.Element {
           ) : null}
         </div>
 
-        {spravci.length > 0 ? (
-          <section aria-labelledby="nastaveni-pristup" className="hidden flex-col gap-3 rounded-2xl border border-linka bg-povrch p-5 shadow-denik min-[90rem]:flex">
-            <div className="flex items-center justify-between">
-              <h2 id="nastaveni-pristup" className="font-display text-[17px] font-bold tracking-[-0.3px] text-inkoust">
-                Přístup
-              </h2>
-              <span aria-hidden="true" className="flex size-[26px] items-center justify-center rounded-lg bg-povrch-2 text-ink-3">
-                <Ikona nazev="lock" className="size-[13px]" />
-              </span>
-            </div>
-            <ul className="m-0 flex list-none flex-col gap-3 border-b border-linka p-0 pb-3">
-              {spravci.map((clen) => (
-                <li key={clen.id} className="flex items-center gap-2.5">
-                  <AvatarKruh jmeno={clen.jmeno} url={clen.avatarUrl} ton={clen.id === user?.id ? "moje" : "cizi"} velikost={30} />
-                  <span className="min-w-0 flex-1 truncate text-[12.5px] font-semibold text-inkoust">{clen.jmeno}</span>
-                  <span
-                    className={`rounded-full px-2 py-[3px] text-[10px] font-semibold ${
-                      clen.isSuperadmin === true ? "bg-okr-100 text-okr" : "bg-povrch-2 text-ink-3"
-                    }`}
-                  >
-                    {clen.isSuperadmin === true ? "hlavní admin" : "admin"}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </section>
-        ) : null}
-
-        {hlaska !== null ? (
-          <p role="status" className="text-[13px] text-mech min-[90rem]:col-span-2">
-            {hlaska}
-          </p>
-        ) : null}
-
         {jeAdmin ? (
-          <button type="submit" disabled={uklada || (discord === null && !zmenenaOpravneni)} className={`${TLACITKO_PRIMARNI} w-full min-[90rem]:hidden`}>
-            {uklada ? "Ukládám…" : "Uložit změny"}
-          </button>
+          <div className="flex flex-col gap-3 min-[90rem]:hidden">
+            {hlaskaUlozeni}
+            <button type="submit" disabled={!lzeUlozit} className={`${TLACITKO_PRIMARNI} !h-11 w-full`}>
+              <Ikona nazev="check" className="size-4" />
+              {uklada ? "Ukládám…" : "Uložit změny"}
+            </button>
+          </div>
         ) : null}
       </form>
+
+      <SpodniSheet
+        otevreno={upravovanaPolozka !== null}
+        titulek={upravovanaPolozka?.nazev ?? ""}
+        podtitul={upravovanaPolozka?.popis}
+        sirka={420}
+        onZavrit={() => setUpravovany(null)}
+      >
+        {upravovanaPolozka !== null ? (
+          <fieldset className="-mx-5 my-0 border-0 p-0 min-[90rem]:-mx-[22px]">
+            <legend className="sr-only">Od které úrovně</legend>
+            {UROVNE_OPRAVNENI.map((uroven) => {
+              const vybrano = opravneni[upravovanaPolozka.klic] === uroven;
+              return (
+                <label
+                  key={uroven}
+                  className={`flex min-h-[56px] cursor-pointer items-center gap-3 border-t border-linka px-5 py-2.5 has-[:focus-visible]:outline-2 has-[:focus-visible]:-outline-offset-2 has-[:focus-visible]:outline-smrk min-[90rem]:px-[22px] ${
+                    vybrano ? "bg-mlha/50" : "[@media(hover:hover)_and_(pointer:fine)]:hover:bg-povrch-2"
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="uroven-opravneni"
+                    value={uroven}
+                    checked={vybrano}
+                    onChange={() => setOpravneni((pred) => ({ ...pred, [upravovanaPolozka.klic]: uroven }))}
+                    className="sr-only"
+                  />
+                  <span
+                    aria-hidden="true"
+                    className={`size-5 shrink-0 rounded-full ${vybrano ? "border-[6px] border-smrk" : "border-[1.5px] border-pole"}`}
+                  />
+                  <span className="flex min-w-0 flex-col">
+                    <span className="text-sm font-semibold text-inkoust">{NAZVY_UROVNI[uroven]}</span>
+                    <span className="text-xs text-ink-3">{KDO_UVIDI[uroven]}</span>
+                  </span>
+                </label>
+              );
+            })}
+          </fieldset>
+        ) : null}
+        <div className={PATICKA_SHEETU}>
+          <button type="button" onClick={() => setUpravovany(null)} className={TLACITKO_PATICKY_HLAVNI}>
+            Hotovo
+          </button>
+        </div>
+      </SpodniSheet>
     </main>
   );
 }
