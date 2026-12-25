@@ -347,7 +347,7 @@ function AppObsah(): JSX.Element {
             <Route
               path="/nastaveni"
               element={
-                <RequireAuth>
+                <RequireAuth jenNastaveni>
                   <OdlozenaStranka>
                     <NastaveniPage />
                   </OdlozenaStranka>

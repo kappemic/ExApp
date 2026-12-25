@@ -23,7 +23,9 @@ function zkontroluj(nazev: string, text: string): Chyby {
 
 /** Ruční oznámení do klubového kanálu na Discordu, s náhledem zprávy. */
 export default function OznameniPage(): JSX.Element {
-  const { user } = useAuth();
+  const { user, smiNastaveni } = useAuth();
+  const zpet = smiNastaveni ? "/nastaveni" : "/vice";
+  const zpetPopisek = smiNastaveni ? "Zpět na Nastavení" : "Zpět na Více";
   const zaklad = useId();
   const [nazev, setNazev] = useState("");
   const [text, setText] = useState("");
@@ -74,8 +76,8 @@ export default function OznameniPage(): JSX.Element {
 
   return (
     <main className="mx-auto w-full max-w-[46rem] px-5 pb-6 pt-4 sm:px-6 sm:pt-8 min-[90rem]:max-w-none min-[90rem]:px-10 min-[90rem]:pb-14 min-[90rem]:pt-11">
-      <HlavickaZpet zpet="/nastaveni" zpetPopisek="Zpět na Nastavení" titulek="Oznámení" className="mb-5 min-[90rem]:hidden" />
-      <ZpetPocitac zpet="/nastaveni" popisek="Zpět na Nastavení" />
+      <HlavickaZpet zpet={zpet} zpetPopisek={zpetPopisek} titulek="Oznámení" className="mb-5 min-[90rem]:hidden" />
+      <ZpetPocitac zpet={zpet} popisek={zpetPopisek} />
       <h1 className="hidden font-display text-[46px] font-bold leading-[45px] tracking-[-1.4px] text-inkoust min-[90rem]:mb-8 min-[90rem]:block">
         Oznámení
       </h1>

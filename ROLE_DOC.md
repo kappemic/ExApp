@@ -241,6 +241,9 @@ Stara `role` je jen mirror pro zpetnou kompatibilitu
    trio v `ApiUser`/`AdminClen`/`ClenPrehled`/`UserListItem` je optional,
    `RegistraceRequest.skola?/trida?` optional, `VALIDACE`/`VALIDACNI_ZPRAVY`
    jen pridavaji `skola/trida` klice. Stare `{ role }` PATCH funguje dal.
+5. **Stranka Nastaveni je od urovne `rada`** (rada, vedeni, admini), hlida ji
+   `RequireAuth jenNastaveni`. Clen a aktivni clen ji nevidi, svoje oznameni
+   maji ve Vice, v profilu a v nabidce uctu. Ukladani hlida server dal zvlast.
 
 ### 8. Dukazy Kroku 9
 

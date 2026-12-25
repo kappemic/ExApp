@@ -1,12 +1,13 @@
 import { useEffect, useState, type JSX } from "react";
 import { SeznamIkona, SeznamKarta, SeznamRadek } from "../components/SeznamKarta";
 import Ikona from "../components/Ikona";
+import OznameniSheet from "../components/nastaveni/OznameniSheet";
 import SpodniSheet from "../components/shell/SpodniSheet";
 import { useAuth } from "../hooks/useAuth";
 import { popisekClena } from "../lib/clen-popisek";
 import { nactiNavrhy } from "../lib/zpevnik-api";
 
-type Sheet = "napoveda" | "o-aplikaci" | null;
+type Sheet = "oznameni" | "napoveda" | "o-aplikaci" | null;
 
 function iniciály(jmeno: string, prijmeni?: string): string {
   const a = jmeno.trim().charAt(0).toUpperCase();
@@ -20,7 +21,7 @@ const NADPIS_SEKCE = "font-sans text-[11.5px] font-semibold tracking-[0.6px] tex
  * More menu (phone tab). Install prompt is only the browser event.
  */
 export default function VicePage(): JSX.Element {
-  const { user, odhlasit, isAdmin, isSuperadmin, opravneni } = useAuth();
+  const { user, odhlasit, isAdmin, isSuperadmin, smiNastaveni, opravneni } = useAuth();
   const [sheet, setSheet] = useState<Sheet>(null);
   const [pocetNavrhu, setPocetNavrhu] = useState(0);
 
@@ -83,9 +84,10 @@ export default function VicePage(): JSX.Element {
         </SeznamKarta>
       </nav>
 
+      {smiNastaveni || opravneni.akceOznameni ? (
       <section className="mt-6 min-[90rem]:mt-0" aria-labelledby="vice-sprava">
         <h2 id="vice-sprava" className={NADPIS_SEKCE}>
-          {smiFrontu ? "Správa klubu" : "Nastavení"}
+          Správa klubu
         </h2>
         <SeznamKarta className="mt-2">
           {(isAdmin || isSuperadmin) ? (
@@ -108,15 +110,17 @@ export default function VicePage(): JSX.Element {
           {opravneni.akceOznameni ? (
             <SeznamRadek odkaz="/oznameni" vlevo={<SeznamIkona><Ikona nazev="megaphone" className="size-4" /></SeznamIkona>} nazev={<span className="text-[15px] font-medium">Oznámení na Discord</span>} />
           ) : null}
-          <SeznamRadek odkaz="/nastaveni" vlevo={<SeznamIkona><Ikona nazev="settings" className="size-4" /></SeznamIkona>} nazev={<span className="text-[15px] font-medium">Nastavení</span>} />
+          {smiNastaveni ? <SeznamRadek odkaz="/nastaveni" vlevo={<SeznamIkona><Ikona nazev="settings" className="size-4" /></SeznamIkona>} nazev={<span className="text-[15px] font-medium">Nastavení</span>} /> : null}
         </SeznamKarta>
       </section>
+      ) : null}
 
       <section className="mt-6 min-[90rem]:mt-0" aria-labelledby="vice-aplikace">
         <h2 id="vice-aplikace" className={NADPIS_SEKCE}>
           Aplikace
         </h2>
         <SeznamKarta className="mt-2">
+          <SeznamRadek onClick={() => setSheet("oznameni")} otviraDialog vlevo={<SeznamIkona><Ikona nazev="bell" className="size-4" /></SeznamIkona>} nazev="Moje oznámení" />
           <SeznamRadek onClick={() => setSheet("napoveda")} otviraDialog vlevo={<SeznamIkona ton="svetly"><Ikona nazev="info" className="size-4" /></SeznamIkona>} nazev="Nápověda" />
           <SeznamRadek onClick={() => setSheet("o-aplikaci")} otviraDialog vlevo={<SeznamIkona ton="svetly"><Ikona nazev="info" className="size-4" /></SeznamIkona>} nazev="O ExApp" />
         </SeznamKarta>
@@ -131,6 +135,8 @@ export default function VicePage(): JSX.Element {
         <Ikona nazev="log-out" className="size-4" />
         Odhlásit se
       </button>
+
+      <OznameniSheet otevreno={sheet === "oznameni"} onZavrit={() => setSheet(null)} />
 
       <SpodniSheet
         otevreno={sheet === "napoveda"}

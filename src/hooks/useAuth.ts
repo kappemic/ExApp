@@ -29,6 +29,7 @@ import {
   KLICE_OPRAVNENI,
   VYCHOZI_OPRAVNENI,
   opravneniProUroven,
+  splnujeUroven,
   urovenProfilu,
   type MojeOpravneni,
   type OpravneniNastaveni,
@@ -825,6 +826,8 @@ interface AuthKontext {
    * (výchozí aktivní člen a výš; admin vždy). Server hlídá totéž.
    */
   muzeSpravovatVypravy: boolean;
+  /** Stránka Nastavení: rada, vedení a admini. */
+  smiNastaveni: boolean;
   /** Co přihlášený smí a vidí podle nastavení hlavního admina. */
   opravneni: MojeOpravneni;
   /** Celé nastavení oprávnění (výchozí, dokud server neodpoví). */
@@ -1421,13 +1424,11 @@ export function AuthProvider({ children }: { children: ReactNode }): JSX.Element
             funkce: user.funkce ?? mapujRoliNaProfil(user.role).funkce,
             isAdmin: adminPriznak,
           };
+    const uroven = profil === null ? null : urovenProfilu({ ...profil, isSuperadmin: superadminPriznak });
     const opravneni: MojeOpravneni =
-      profil === null
+      uroven === null
         ? (Object.fromEntries(KLICE_OPRAVNENI.map((k) => [k, false])) as MojeOpravneni)
-        : opravneniProUroven(
-            nastaveniOpravneni,
-            urovenProfilu({ ...profil, isSuperadmin: superadminPriznak }),
-          );
+        : opravneniProUroven(nastaveniOpravneni, uroven);
     return {
       user,
       isLoading,
@@ -1435,6 +1436,7 @@ export function AuthProvider({ children }: { children: ReactNode }): JSX.Element
       isAdmin: adminPriznak,
       isSuperadmin: superadminPriznak,
       muzeSpravovatVypravy: opravneni.akceVypravy,
+      smiNastaveni: uroven !== null && splnujeUroven(uroven, "rada"),
       opravneni,
       nastaveniOpravneni,
       nastavOpravneni,

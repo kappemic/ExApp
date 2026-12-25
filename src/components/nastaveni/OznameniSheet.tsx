@@ -102,7 +102,7 @@ function VyberOznameni({ onZavrit }: { onZavrit: () => void }): JSX.Element {
   );
 }
 
-/** Okno s výběrem oznámení, otevírá se z Nastavení i z profilu. */
+/** Okno s výběrem oznámení, otevírá se z Více, z profilu a z nabídky účtu. */
 export default function OznameniSheet({ otevreno, onZavrit }: { otevreno: boolean; onZavrit: () => void }): JSX.Element {
   return (
     <SpodniSheet otevreno={otevreno} titulek="Moje oznámení" sirka={420} onZavrit={onZavrit}>

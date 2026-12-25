@@ -6,6 +6,7 @@ import AvatarKruh from "../AvatarKruh";
 import NeprectenaTecka from "../chat/NeprectenaTecka";
 import BublinaListy from "./BublinaListy";
 import NavigacniRozbalovak from "./NavigacniRozbalovak";
+import OznameniSheet from "../nastaveni/OznameniSheet";
 import { popisekNeprectenych } from "../../hooks/useUnreadExpeditions";
 import { useKonverzacePrehled } from "../../hooks/useKonverzacePrehled";
 import { useAuth } from "../../hooks/useAuth";
@@ -87,7 +88,7 @@ function MenuOddelovac({ popisek }: { popisek: string }): JSX.Element {
 
 function MenuVice({ onZavrit }: { onZavrit: () => void }): JSX.Element {
   const navigate = useNavigate();
-  const { user, isAdmin, isSuperadmin, opravneni } = useAuth();
+  const { user, isAdmin, isSuperadmin, smiNastaveni, opravneni } = useAuth();
   const [pocetNavrhu, setPocetNavrhu] = useState<number | null>(null);
   const jeAdmin = isAdmin || isSuperadmin;
   const smiFrontu =
@@ -137,12 +138,14 @@ function MenuVice({ onZavrit }: { onZavrit: () => void }): JSX.Element {
           badge={pocetNavrhu}
         />
       ) : null}
-      <MenuRadek ikona="settings" popisek="Nastavení" onClick={() => jdi("/nastaveni")} />
+      {smiNastaveni ? (
+        <MenuRadek ikona="settings" popisek="Nastavení" onClick={() => jdi("/nastaveni")} />
+      ) : null}
     </ul>
   );
 }
 
-function MenuProfil({ onZavrit }: { onZavrit: () => void }): JSX.Element {
+function MenuProfil({ onZavrit, onOznameni }: { onZavrit: () => void; onOznameni: () => void }): JSX.Element {
   const navigate = useNavigate();
   const { user, odhlasit } = useAuth();
   if (user === null) return <span />;
@@ -166,7 +169,7 @@ function MenuProfil({ onZavrit }: { onZavrit: () => void }): JSX.Element {
     <ul className="flex flex-col gap-0.5">
       <MenuRadek ikona="user" popisek="Můj profil" onClick={() => jdi("/profil")} />
       <MenuRadek ikona="chart-column" popisek="Statistiky" onClick={() => jdi("/profil?tab=statistiky")} />
-      <MenuRadek ikona="bell" popisek="Oznámení" onClick={() => jdi("/nastaveni?okno=oznameni")} />
+      <MenuRadek ikona="bell" popisek="Moje oznámení" onClick={onOznameni} />
       <li role="separator" aria-hidden="true" className="h-px bg-linka" />
       <MenuRadek
         ikona="log-out"
@@ -413,6 +416,7 @@ export function AppHeader({
   const jmeno = user?.jmeno.trim() ?? "";
   const [viceOtevreno, setViceOtevreno] = useState(false);
   const [profilOtevreno, setProfilOtevreno] = useState(false);
+  const [oznameniOtevreno, setOznameniOtevreno] = useState(false);
   const viceKotvaRef = useRef<HTMLButtonElement>(null);
   const profilKotvaRef = useRef<HTMLButtonElement>(null);
   const { pathname } = useLocation();
@@ -507,9 +511,16 @@ export function AppHeader({
         popisek="Menu profil"
       >
         <div id="menu-profil">
-          <MenuProfil onZavrit={zavriVse} />
+          <MenuProfil
+            onZavrit={zavriVse}
+            onOznameni={() => {
+              zavriVse();
+              setOznameniOtevreno(true);
+            }}
+          />
         </div>
       </NavigacniRozbalovak>
+      <OznameniSheet otevreno={oznameniOtevreno} onZavrit={() => setOznameniOtevreno(false)} />
     </>
   );
 }

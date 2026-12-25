@@ -13,6 +13,8 @@ interface RequireAuthProps {
   adminOnly?: boolean;
   /** Jen pro toho, kdo smí spravovat výpravy (vedoucí a aktivní členové). */
   jenSpravceVyprav?: boolean;
+  /** Stránka Nastavení: rada, vedení a admini. */
+  jenNastaveni?: boolean;
   /** Položka z Nastavení → Oprávnění, kterou uživatel musí splnit. */
   opravneni?: KlicOpravneni;
   /**
@@ -27,16 +29,17 @@ interface RequireAuthProps {
  * - bootstrap režim + povolitBootstrap → propustí (prvotní nastavení, česky vysvětleno na stránce)
  * - server neodpověděl a účet v telefonu není → vysvětlení místo přihlášení
  * - bez session → redirect na /login?from=<původní cesta>
- * - bez potřebného práva (adminOnly, jenSpravceVyprav) → cedule „Nemáš přístup"
+ * - bez potřebného práva (adminOnly, jenSpravceVyprav, jenNastaveni) → cedule „Nemáš přístup"
  */
 export default function RequireAuth({
   children,
   adminOnly = false,
   jenSpravceVyprav = false,
+  jenNastaveni = false,
   opravneni: pozadovane,
   povolitBootstrap = false,
 }: RequireAuthProps): JSX.Element {
-  const { user, isLoading, isAdmin, isSuperadmin, muzeSpravovatVypravy, opravneni, jeBootstrap, bezOvereni } = useAuth();
+  const { user, isLoading, isAdmin, isSuperadmin, muzeSpravovatVypravy, smiNastaveni, opravneni, jeBootstrap, bezOvereni } = useAuth();
   const location = useLocation();
 
   if (isLoading) return <StrankaKostra />;
@@ -59,6 +62,7 @@ export default function RequireAuth({
   if (jenSpravceVyprav && !admin && !muzeSpravovatVypravy) {
     return <NemasPristup text="Výpravy zakládají a uzavírají vedoucí a aktivní členové." />;
   }
+  if (jenNastaveni && !smiNastaveni) return <NemasPristup text="Nastavení je jen pro radu, vedení a adminy." />;
   if (pozadovane !== undefined && !opravneni[pozadovane]) {
     return <NemasPristup text="Tahle část aplikace pro tebe teď není zpřístupněná." />;
   }
