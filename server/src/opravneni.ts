@@ -4,7 +4,7 @@
  * Guards ask here on every write. The row is cached for a short while, so a
  * change shows up within seconds without a DB read per request; saving drops
  * the cache at once. A missing table or a dead read falls back to the
- * defaults, which match the app's behaviour before the setting existed.
+ * defaults.
  */
 import { eq } from "drizzle-orm";
 import type { NextFunction, Request, Response } from "express";

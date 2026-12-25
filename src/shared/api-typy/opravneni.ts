@@ -67,7 +67,7 @@ export const KLICE_OPRAVNENI: readonly KlicOpravneni[] = POLOZKY_OPRAVNENI.map((
 
 export type OpravneniNastaveni = Record<KlicOpravneni, UrovenOpravneni>;
 
-/** Výchozí hodnoty = chování aplikace před zavedením nastavení. */
+/** Platí, dokud hlavní admin v Nastavení neuloží jinou úroveň. */
 export const VYCHOZI_OPRAVNENI: OpravneniNastaveni = {
   kontaktTelefon: "aktivni",
   kontaktNarozeniny: "aktivni",
@@ -78,7 +78,7 @@ export const VYCHOZI_OPRAVNENI: OpravneniNastaveni = {
   sekceStatistikyKlubu: "clen",
   akceVypravy: "aktivni",
   akceDulezite: "rada",
-  akceOznameni: "aktivni",
+  akceOznameni: "rada",
 };
 
 export type MojeOpravneni = Record<KlicOpravneni, boolean>;

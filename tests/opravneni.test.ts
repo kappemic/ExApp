@@ -30,7 +30,7 @@ describe("splnujeUroven a opravneniProUroven", () => {
     expect(Object.values(opravneniProUroven({ ...VYCHOZI_OPRAVNENI }, "admin")).every(Boolean)).toBe(true);
   });
 
-  it("výchozí hodnoty drží dosavadní chování", () => {
+  it("výchozí hodnoty: co smí člen, aktivní člen a rada", () => {
     const clen = opravneniProUroven(VYCHOZI_OPRAVNENI, "clen");
     expect(clen.kontaktTelefon).toBe(false);
     expect(clen.kontaktEmail).toBe(true);
@@ -39,6 +39,8 @@ describe("splnujeUroven a opravneniProUroven", () => {
     const aktivni = opravneniProUroven(VYCHOZI_OPRAVNENI, "aktivni");
     expect(aktivni.akceVypravy).toBe(true);
     expect(aktivni.akceDulezite).toBe(false);
+    expect(aktivni.akceOznameni).toBe(false);
+    expect(opravneniProUroven(VYCHOZI_OPRAVNENI, "rada").akceOznameni).toBe(true);
     expect(opravneniProUroven(VYCHOZI_OPRAVNENI, "rada").akceDulezite).toBe(true);
   });
 });
