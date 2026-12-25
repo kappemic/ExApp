@@ -40,6 +40,7 @@
  * CHECK / CREATE INDEX IF NOT EXISTS, žádný DROP / DELETE / UPDATE —
  * existující data nedotčena).
  */
+import { sql } from "drizzle-orm";
 import {
   index,
   pgTable,
@@ -103,6 +104,9 @@ export const zpravy = pgTable(
       tabulka.createdAt,
     ),
     index("idx_zpravy_kanal_created").on(tabulka.kanal, tabulka.createdAt),
+    index("idx_zpravy_odpoved_na")
+      .on(tabulka.odpovedNaId)
+      .where(sql`${tabulka.odpovedNaId} IS NOT NULL`),
   ],
 );
 

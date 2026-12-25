@@ -2,6 +2,7 @@
  * Private messages between two accounts. The key is `soukrome:<lowUuid>:<highUuid>`.
  * Only those two may read or write the thread. Soft-delete matches `zpravy`.
  */
+import { sql } from "drizzle-orm";
 import { index, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 import { users } from "./users";
 
@@ -22,6 +23,9 @@ export const soukromeZpravy = pgTable(
   },
   (tabulka) => [
     index("idx_soukrome_zpravy_klic_created").on(tabulka.klic, tabulka.createdAt),
+    index("idx_soukrome_zpravy_odpoved_na")
+      .on(tabulka.odpovedNaId)
+      .where(sql`${tabulka.odpovedNaId} IS NOT NULL`),
   ],
 );
 

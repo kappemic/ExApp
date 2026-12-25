@@ -77,23 +77,44 @@ function vytvorDb(): Db {
  * proto zapíše kód a text chyby a chybu pošle dál beze změny.
  * Neloguje se SQL, parametry ani URL.
  */
-function logujSelhaneDotazy(pool: Pool): void {
-  type Dotaz = (...args: unknown[]) => Promise<unknown>;
-  const puvodni = pool.query.bind(pool) as Dotaz;
-  const obaleny: Dotaz = async (...args) => {
-    try {
-      return await puvodni(...args);
-    } catch (chyba: unknown) {
-      const kod =
-        typeof chyba === "object" && chyba !== null && "code" in chyba
-          ? String((chyba as { code: unknown }).code)
-          : "neznámý";
-      const text = chyba instanceof Error ? chyba.message.slice(0, 200) : "neznámá chyba";
-      console.error(JSON.stringify({ event: "db_dotaz_selhal", kod, text }));
-      throw chyba;
-    }
+export function logujSelhaneDotazy(pool: Pool): void {
+  type Volani = (...args: unknown[]) => unknown;
+  const obal = (puvodni: Volani): Volani =>
+    (...args) => {
+      const vysledek = puvodni(...args);
+      // `pool.query` volá klienta uvnitř s callbackem a chybu zapíše sám.
+      if (!(vysledek instanceof Promise)) return vysledek;
+      return vysledek.catch((chyba: unknown) => {
+        zapisChybuDotazu(chyba);
+        throw chyba;
+      });
+    };
+  const upravitelny = pool as unknown as { query: Volani; connect: Volani };
+  upravitelny.query = obal(pool.query.bind(pool) as Volani);
+
+  // Transakce si berou vlastní spojení a `pool.query` obcházejí.
+  const pripoj = obal(pool.connect.bind(pool) as Volani);
+  const obalene = new WeakSet<object>();
+  upravitelny.connect = (...args) => {
+    const vysledek = pripoj(...args);
+    if (!(vysledek instanceof Promise)) return vysledek;
+    return vysledek.then((klient: { query: Volani }) => {
+      if (!obalene.has(klient)) {
+        obalene.add(klient);
+        klient.query = obal(klient.query.bind(klient));
+      }
+      return klient;
+    });
   };
-  (pool as unknown as { query: Dotaz }).query = obaleny;
+}
+
+function zapisChybuDotazu(chyba: unknown): void {
+  const kod =
+    typeof chyba === "object" && chyba !== null && "code" in chyba
+      ? String((chyba as { code: unknown }).code)
+      : "neznámý";
+  const text = chyba instanceof Error ? chyba.message.slice(0, 200) : "neznámá chyba";
+  console.error(JSON.stringify({ event: "db_dotaz_selhal", kod, text }));
 }
 
 /** Lazily vytvořený singleton — spojení vzniká až při prvním dotazu. */

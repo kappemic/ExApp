@@ -3,8 +3,10 @@
  * System channels (dulezite, general) stay outside this table.
  * Migration: drizzle/migrations/0017_chat_skupiny.sql
  */
+import { sql } from "drizzle-orm";
 import {
   boolean,
+  index,
   pgTable,
   primaryKey,
   text,
@@ -39,20 +41,28 @@ export const chatSkupinaPrava = pgTable(
   ],
 );
 
-export const skupinaZpravy = pgTable("skupina_zpravy", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  skupinaId: uuid("skupina_id")
-    .notNull()
-    .references(() => chatSkupiny.id, { onDelete: "cascade" }),
-  autorId: uuid("autor_id").references(() => users.id, { onDelete: "set null" }),
-  autorJmeno: text("autor_jmeno").notNull().default(""),
-  text: text("text").notNull(),
-  createdAt: timestamp("created_at", { withTimezone: true })
-    .notNull()
-    .defaultNow(),
-  smazanoAt: timestamp("smazano_at", { withTimezone: true }),
-  /** Reply quote: message in the same thread (FK + SET NULL in migration 0031). */
-  odpovedNaId: uuid("odpoved_na_id"),
-  /** Last edit by the author. NULL = never edited. */
-  upravenoAt: timestamp("upraveno_at", { withTimezone: true }),
-});
+export const skupinaZpravy = pgTable(
+  "skupina_zpravy",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    skupinaId: uuid("skupina_id")
+      .notNull()
+      .references(() => chatSkupiny.id, { onDelete: "cascade" }),
+    autorId: uuid("autor_id").references(() => users.id, { onDelete: "set null" }),
+    autorJmeno: text("autor_jmeno").notNull().default(""),
+    text: text("text").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    smazanoAt: timestamp("smazano_at", { withTimezone: true }),
+    /** Reply quote: message in the same thread (FK + SET NULL in migration 0031). */
+    odpovedNaId: uuid("odpoved_na_id"),
+    /** Last edit by the author. NULL = never edited. */
+    upravenoAt: timestamp("upraveno_at", { withTimezone: true }),
+  },
+  (tabulka) => [
+    index("idx_skupina_zpravy_odpoved_na")
+      .on(tabulka.odpovedNaId)
+      .where(sql`${tabulka.odpovedNaId} IS NOT NULL`),
+  ],
+);
