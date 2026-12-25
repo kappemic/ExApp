@@ -1,0 +1,36 @@
+---
+description: Coordinator uses planner (incl. small tasks), find-skills, then auto-executes step plans
+alwaysApply: true
+---
+
+# Coordinator & planner auto-execute
+
+## When the parent (coordinator) must call **planner**
+
+1. **Default:** spawn the **planner** subagent for every user task — including small fixes and single-file changes — unless the request is **truly trivial** (typo, single-line rename with no product or UX decision).
+2. **Do not skip planner** because the task “looks small”; small tasks still benefit from skill discovery and a minimal step plan.
+3. **Skip planner only** when you would execute immediately yourself with zero ambiguity (pure mechanical edit, no tests/architecture choice).
+
+## Planner obligations (find-skills)
+
+Before or while drafting the plan, the planner **must** run skill discovery per `C:\Users\kilpa\.agents\skills\find-skills\SKILL.md`:
+
+1. Run `npx skills find <query>` for the task domain (e.g. `mobile ui`, `drizzle`, `playwright`).
+2. Prefer skills with **1K+ installs**; verify source reputation; be cautious below 100 installs.
+3. **Report to the parent** (for the user summary) the **best match**: skill name, install count, `npx skills add <owner/repo@skill>`, and https://skills.sh/ link — even for 1-step plans.
+4. Note skills **already in the repo** (e.g. `.agents/skills/`, Cursor user skills) when they cover the task; still mention the top external option if it adds value.
+
+Planner output should include a short **Skills** block plus the numbered step plan (subagent types and skills per step).
+
+## When planner returns a numbered step plan
+
+1. **Run all steps in order** — do not ask the user which step to run or wait for "continue".
+2. **Chain workers** — after each step completes, launch the next step's worker with the skills listed in that step.
+3. **Stop and ask the user only when:**
+   - a step fails irrecoverably;
+   - credentials or blockers need human action;
+   - planner confidence was **<95%** and an interview is still pending.
+4. **Progress in Czech** — after each major step, briefly summarize what was done; never require the user to pick step numbers.
+5. **Unchanged guardrails:** no `git commit` unless the user asks; never paste secrets or credentials in chat.
+
+Example: user asks to tweak mobile navbar → planner runs `npx skills find mobile ui`, recommends a skill, returns steps 1–3 → coordinator executes 1, summarizes, launches 2, repeat until done or a stop condition above applies.
